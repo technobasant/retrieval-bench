@@ -45,8 +45,8 @@ DATASETS: dict[str, DatasetInfo] = {
     ),
     "webis-touche2020": DatasetInfo(
         "webis-touche2020",
-        "CC BY 4.0",
-        "https://zenodo.org/records/4139439 (args.me corpus)",
+        "corpus CC BY 4.0 (args.me); topics and judgements CC BY 4.0 (Touché 2020)",
+        "https://zenodo.org/records/4139439 and https://zenodo.org/records/6873564",
         "scale: ANN recall/latency, filtering, build cost (382k documents)",
     ),
 }

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
@@ -14,6 +16,7 @@ from numpy.typing import NDArray
 from . import datasets, embed, engines, envinfo
 from .bench import Point, run_concurrency, run_point
 from .engines.base import Engine, Query
+from .engines.pgvector import PgVector
 from .metrics import median, ndcg_at_k, percentile, recall_vs_qrels, rrf
 from .truth import exact_topk
 
@@ -29,6 +32,10 @@ PROBE_SWEEP = (1, 2, 4, 8, 16, 32, 64)
 TARGET_RECALL = 0.95
 CLIENTS = (1, 2, 4, 8, 16)
 QUALITY_ENGINES = ("pgvector-hnsw", "qdrant-hnsw", "opensearch-hnsw")
+# All three rankers run on SciFact; the others use the best one, because a long ArguAna
+# query costs seconds per ranker in Postgres.
+FTS_VARIANT_DATASETS = {"scifact"}
+FTS_WORKERS = 4
 FTS_VARIANTS = {
     "ts_rank": "Postgres full-text, OR + ts_rank norm 1",
     "ts_rank_cd": "Postgres full-text, OR + ts_rank_cd",
@@ -149,6 +156,21 @@ def ann(name: str, n_queries: int = 1000, builds: int = 3, reps: int = 3) -> Pat
     return _write(f"ann_{name}", out)
 
 
+def _fts_parallel(table: str, texts: list[str], k: int, ranker: str) -> list[list[int]]:
+    """Postgres full-text over FTS_WORKERS connections. Long OR queries cost seconds each
+    (every document matches, every one is ranked), so a serial loop over ArguAna takes
+    hours. Wall time is still reported; it is not a latency measurement."""
+    local = threading.local()
+
+    def one(text: str) -> list[int]:
+        if not hasattr(local, "engine"):
+            local.engine = PgVector("hnsw", table=table)
+        return local.engine.fts(text, k, ranker)  # type: ignore[no-any-return]
+
+    with ThreadPoolExecutor(FTS_WORKERS) as pool:
+        return list(pool.map(one, texts))
+
+
 def _score(
     ranked: list[list[str]],
     qids: list[str],
@@ -191,12 +213,15 @@ def quality(dataset: str, depth: int = 100) -> Path:
         # pgvector returns at most ef_search rows, so ef must cover the fetch depth.
         ef = max(200, fetch)
         runs[f"vector, {name}"] = [engine.search(Query(v, k=fetch, ef=ef)) for v in qemb.vectors]
-        fts = getattr(engine, "fts", None)
-        if fts is not None:
-            for ranker, label in FTS_VARIANTS.items():
+        if isinstance(engine, PgVector):
+            rankers = FTS_VARIANTS if dataset in FTS_VARIANT_DATASETS else ["ts_rank"]
+            for ranker in rankers:
                 t0 = time.perf_counter()
-                runs[label] = [fts(qtext[q], fetch, ranker) for q in qemb.ids]
-                timings[label] = time.perf_counter() - t0
+                texts_in_order = [qtext[q] for q in qemb.ids]
+                runs[FTS_VARIANTS[ranker]] = _fts_parallel(
+                    engine.table, texts_in_order, fetch, ranker
+                )
+                timings[FTS_VARIANTS[ranker]] = time.perf_counter() - t0
         bm25 = getattr(engine, "bm25", None)
         if bm25 is not None:
             engine.ensure_rrf_pipeline()  # type: ignore[attr-defined]
@@ -218,9 +243,10 @@ def quality(dataset: str, depth: int = 100) -> Path:
     runs["hybrid, RRF(pgvector, Postgres ts_rank)"] = fuse(
         "vector, pgvector-hnsw", FTS_VARIANTS["ts_rank"]
     )
-    runs["hybrid, RRF(pgvector, Postgres ts_rank_cd)"] = fuse(
-        "vector, pgvector-hnsw", FTS_VARIANTS["ts_rank_cd"]
-    )
+    if FTS_VARIANTS["ts_rank_cd"] in runs:
+        runs["hybrid, RRF(pgvector, Postgres ts_rank_cd)"] = fuse(
+            "vector, pgvector-hnsw", FTS_VARIANTS["ts_rank_cd"]
+        )
     try:
         base = embed.load_corpus("bge-base", dataset)
         base_q = embed.load_queries("bge-base", dataset)

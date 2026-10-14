@@ -1,0 +1,29 @@
+retrieval-bench
+Copyright 2026 Basant Bhattarai
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Datasets
+--------
+The benchmark downloads these datasets at run time from the BEIR distribution
+(https://github.com/beir-cellar/beir) and does not redistribute them. The licences below
+are those of the original releases, checked at the original source; the BEIR mirror's
+single blanket tag was not relied on.
+
+* SciFact (Wadden et al., 2020). Claims and annotations: CC BY 4.0. Abstracts come from
+  S2ORC: ODC-By 1.0. https://github.com/allenai/scifact
+* ArguAna Counterargs corpus (Wachsmuth, Syed and Stein, 2018): CC BY 4.0.
+  https://zenodo.org/records/3973258
+* args.me corpus (Ajjour et al., 2019), the document collection of Touché 2020: CC BY 4.0.
+  https://zenodo.org/records/4139439
+* Touché 2020 Task 1 topics and relevance judgements (Bondarenko et al., 2020):
+  CC BY 4.0. https://zenodo.org/records/6873564
+
+Files under results/ are measurements derived from these datasets (scores, timings,
+charts). They contain no document text.
+
+Models
+------
+* BAAI/bge-small-en-v1.5 and BAAI/bge-base-en-v1.5, MIT licence, downloaded from the
+  Hugging Face hub at pinned revisions (see src/retrieval_bench/embed.py). Weights are
+  not redistributed.

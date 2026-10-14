@@ -1,0 +1,51 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      # The uv that wrote uv.lock; a different one can resolve exclude-newer differently.
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.23"
+      - run: uv sync --frozen
+      - name: ruff
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: mypy (strict)
+        run: uv run mypy
+      - name: tests
+        run: uv run pytest
+
+  smoke:
+    # All three engines on the runner, the synthetic data set through every adapter:
+    # unfiltered and filtered recall, Postgres full-text, BM25 and native hybrid.
+    # It proves the harness works; the runner is not where the numbers come from.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.23"
+      - run: uv sync --frozen
+      - name: up
+        run: |
+          sudo sysctl -w vm.max_map_count=262144
+          make up
+      - name: smoke
+        run: uv run rbench smoke
+      - name: logs on failure
+        if: failure()
+        run: docker compose logs --tail 200
+      - name: down
+        if: always()
+        run: make down
