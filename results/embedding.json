@@ -1,0 +1,49 @@
+{
+  "runs": [
+    {
+      "model_key": "bge-small",
+      "dataset": "scifact",
+      "model": "BAAI/bge-small-en-v1.5",
+      "revision": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a",
+      "docs": 5183,
+      "seconds": 53.2,
+      "device": "mps:0"
+    },
+    {
+      "model_key": "bge-small",
+      "dataset": "arguana",
+      "model": "BAAI/bge-small-en-v1.5",
+      "revision": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a",
+      "docs": 8674,
+      "seconds": 58.4,
+      "device": "mps:0"
+    },
+    {
+      "model_key": "bge-small",
+      "dataset": "webis-touche2020",
+      "model": "BAAI/bge-small-en-v1.5",
+      "revision": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a",
+      "docs": 382545,
+      "seconds": 4464.4,
+      "device": "mps:0"
+    },
+    {
+      "model_key": "bge-base",
+      "dataset": "scifact",
+      "model": "BAAI/bge-base-en-v1.5",
+      "revision": "a5beb1e3e68b9ab74eb54cfd186867f64f240e1a",
+      "docs": 5183,
+      "seconds": 179.1,
+      "device": "mps:0"
+    },
+    {
+      "model_key": "bge-base",
+      "dataset": "arguana",
+      "model": "BAAI/bge-base-en-v1.5",
+      "revision": "a5beb1e3e68b9ab74eb54cfd186867f64f240e1a",
+      "docs": 8674,
+      "seconds": 202.0,
+      "device": "mps:0"
+    }
+  ]
+}
