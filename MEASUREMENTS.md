@@ -29,7 +29,7 @@ are taken from it.
 | Clients | Python 3.12.15, psycopg 3.3.6 (binary), pgvector-python 0.5.1, qdrant-client 1.19.1 (gRPC), opensearch-py 3.2.0, numpy 2.5.4 |
 | Embedding | torch 2.14.1 on MPS, sentence-transformers 6.1.0 |
 | Neighbours | 13 containers from unrelated projects shared the VM: about 280 MiB and 5–60% of one CPU combined during the runs |
-| Host load | other applications ran throughout, one using about one core; an endpoint network filter on the host inspects loopback traffic |
+| Host load | other applications ran throughout, one using about one core; a network filter on the host inspects loopback traffic |
 | Power | mains, Low Power Mode off, checked before and after every timed run (`environment.power` and `power` in each `ann_*.json` / `churn_*.json`) |
 | Round-trip floors | `SELECT 1` 0.15–0.25 ms, Qdrant `collection_exists` over gRPC 0.17 ms, OpenSearch `GET /` 0.28 ms (`floor_ms`) |
 

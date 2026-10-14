@@ -43,7 +43,7 @@ twice as slow as later ones, and background load from other work came and went.
 ## Consequences
 
 * Absolute numbers include a few hundred microseconds of local networking and Python
-  per request, and the host runs an endpoint network filter that sees that traffic; the
+  per request, and the host runs a network filter that sees that traffic; the
   floors make the cost visible. Differences between engines larger than the floors are
   the engines.
 * A run can be refused for a reason that has nothing to do with the code. That is the

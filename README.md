@@ -137,7 +137,7 @@ Things that went wrong, what they showed, and what changed because of them.
   includes host-to-VM forwarding and a Python client. Per-engine floors are published;
   differences larger than them are the engines.
 * **Not an idle host.** Other applications ran throughout (one used about a core), and
-  an endpoint network filter on the host sees the loopback traffic. Interleaved passes
+  a network filter on the host sees the loopback traffic. Interleaved passes
   and medians blunt this; they do not remove it.
 * **Everything fits in memory.** 381,559 × 384 float32 is 586 MB of raw vectors. No
   quantisation (pgvector `halfvec`/binary, Qdrant scalar/binary, OpenSearch compression
