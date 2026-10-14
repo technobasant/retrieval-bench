@@ -1,0 +1,57 @@
+# Three engines under identical resource limits: 4 CPUs and 5 GiB each.
+# Latency runs start one engine at a time (`make up-pgvector` and friends) so the
+# engine under test never shares CPU with the others.
+name: rbench
+
+x-limits: &limits
+  cpus: "4"
+  mem_limit: 5g
+
+services:
+  pgvector:
+    image: pgvector/pgvector:0.8.7-pg18
+    container_name: rbench-pgvector
+    <<: *limits
+    # Parallel HNSW builds allocate dynamic shared memory; Docker's 64 MB default
+    # /dev/shm fails them with "could not resize shared memory segment".
+    shm_size: 2g
+    environment:
+      POSTGRES_PASSWORD: bench
+      POSTGRES_DB: bench
+    command:
+      - postgres
+      - -c
+      - shared_buffers=2GB
+      - -c
+      - effective_cache_size=4GB
+      - -c
+      - maintenance_work_mem=2GB
+      - -c
+      - max_parallel_maintenance_workers=3
+      - -c
+      - jit=off
+    ports: ["15432:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      retries: 30
+
+  qdrant:
+    image: qdrant/qdrant:v1.19.2
+    container_name: rbench-qdrant
+    <<: *limits
+    ports: ["16333:6333", "16334:6334"]
+
+  opensearch:
+    image: opensearchproject/opensearch:3.9.0
+    container_name: rbench-opensearch
+    <<: *limits
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms2g -Xmx2g
+    ulimits:
+      memlock: { soft: -1, hard: -1 }
+      nofile: { soft: 65536, hard: 65536 }
+    ports: ["19200:9200"]
