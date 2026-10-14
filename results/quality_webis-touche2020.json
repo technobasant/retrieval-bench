@@ -1,0 +1,90 @@
+{
+  "dataset": "webis-touche2020",
+  "info": {
+    "name": "webis-touche2020",
+    "licence": "corpus CC BY 4.0 (args.me); topics and judgements CC BY 4.0 (Touch\u00e9 2020)",
+    "source": "https://zenodo.org/records/4139439 and https://zenodo.org/records/6873564",
+    "role": "scale: ANN recall/latency, filtering, build cost (382k documents)"
+  },
+  "docs": 382545,
+  "queries": 49,
+  "scores": {
+    "vector, exact kNN": {
+      "ndcg@10": 0.2615515214015061,
+      "recall@100": 0.4843883572303152
+    },
+    "vector, pgvector-hnsw": {
+      "ndcg@10": 0.2601154879961613,
+      "recall@100": 0.4843883572303152
+    },
+    "Postgres full-text, OR + ts_rank norm 1": {
+      "ndcg@10": 0.1107419934022694,
+      "recall@100": 0.3526112567538459
+    },
+    "vector, qdrant-hnsw": {
+      "ndcg@10": 0.26025313796887445,
+      "recall@100": 0.4843883572303152
+    },
+    "vector, opensearch-hnsw": {
+      "ndcg@10": 0.2615515214015061,
+      "recall@100": 0.4843883572303152
+    },
+    "BM25, OpenSearch": {
+      "ndcg@10": 0.3364040795790769,
+      "recall@100": 0.5611944003279086
+    },
+    "hybrid, OpenSearch native RRF": {
+      "ndcg@10": 0.33703014565612316,
+      "recall@100": 0.5642634164319582
+    },
+    "hybrid, RRF(exact vector, BM25)": {
+      "ndcg@10": 0.3346032877835857,
+      "recall@100": 0.5642634164319582
+    },
+    "hybrid, RRF(pgvector, Postgres ts_rank)": {
+      "ndcg@10": 0.24223761165661328,
+      "recall@100": 0.46218194592814194
+    }
+  },
+  "seconds": {
+    "Postgres full-text, OR + ts_rank norm 1": 129.68638612498762
+  },
+  "builds": {
+    "pgvector-hnsw": {
+      "load_s": 192.84514975000639,
+      "index_s": 117.63480112500838,
+      "sizes": {
+        "index_bytes": 776519680,
+        "table_bytes": 1765105664,
+        "total_bytes": 2711101440
+      },
+      "notes": {
+        "index_params": "m = 16, ef_construction = 100"
+      }
+    },
+    "qdrant-hnsw": {
+      "load_s": 119.25674070895184,
+      "index_s": 229.33385437499965,
+      "sizes": {
+        "disk_bytes": 1721109524
+      },
+      "notes": {
+        "segments": "2",
+        "indexed_vectors": "382545",
+        "index_params": "m = 16, ef_construct = 100"
+      }
+    },
+    "opensearch-hnsw": {
+      "load_s": 355.5877561250236,
+      "index_s": 137.37864466599422,
+      "sizes": {
+        "store_bytes": 1833576723,
+        "graph_memory_bytes": 645842944
+      },
+      "notes": {
+        "index_params": "m = 16, ef_construction = 100",
+        "segments": "1 (force-merged)"
+      }
+    }
+  }
+}
