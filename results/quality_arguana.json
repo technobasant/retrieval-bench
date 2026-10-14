@@ -1,0 +1,98 @@
+{
+  "dataset": "arguana",
+  "info": {
+    "name": "arguana",
+    "licence": "CC BY 4.0",
+    "source": "https://zenodo.org/records/3973258 (ArguAna Counterargs)",
+    "role": "quality: hybrid vs vector vs BM25; query set for ANN runs on the args.me corpus"
+  },
+  "docs": 8674,
+  "queries": 1406,
+  "scores": {
+    "vector, exact kNN": {
+      "ndcg@10": 0.6045827288285537,
+      "recall@100": 0.9879089615931721
+    },
+    "vector, pgvector-hnsw": {
+      "ndcg@10": 0.603478301639996,
+      "recall@100": 0.9886201991465149
+    },
+    "Postgres full-text, OR + ts_rank norm 1": {
+      "ndcg@10": 0.274380936318967,
+      "recall@100": 0.7958748221906117
+    },
+    "vector, qdrant-hnsw": {
+      "ndcg@10": 0.6045414589289223,
+      "recall@100": 0.9879089615931721
+    },
+    "vector, opensearch-hnsw": {
+      "ndcg@10": 0.6050269151787465,
+      "recall@100": 0.9886201991465149
+    },
+    "BM25, OpenSearch": {
+      "ndcg@10": 0.4802706694382432,
+      "recall@100": 0.9587482219061166
+    },
+    "hybrid, OpenSearch native RRF": {
+      "ndcg@10": 0.5785163971065687,
+      "recall@100": 0.9900426742532006
+    },
+    "hybrid, RRF(exact vector, BM25)": {
+      "ndcg@10": 0.582399141869035,
+      "recall@100": 0.9900426742532006
+    },
+    "hybrid, RRF(pgvector, Postgres ts_rank)": {
+      "ndcg@10": 0.4671826048659503,
+      "recall@100": 0.9829302987197724
+    },
+    "vector, exact kNN (bge-base)": {
+      "ndcg@10": 0.6383255759074056,
+      "recall@100": 0.9928876244665719
+    },
+    "hybrid, RRF(exact bge-base, BM25)": {
+      "ndcg@10": 0.6026893318377633,
+      "recall@100": 0.9900426742532006
+    }
+  },
+  "seconds": {
+    "Postgres full-text, OR + ts_rank norm 1": 2799.7419215419795
+  },
+  "builds": {
+    "pgvector-hnsw": {
+      "load_s": 5.707819833012763,
+      "index_s": 5.986365082993871,
+      "sizes": {
+        "index_bytes": 17678336,
+        "table_bytes": 34635776,
+        "total_bytes": 56598528
+      },
+      "notes": {
+        "index_params": "m = 16, ef_construction = 100"
+      }
+    },
+    "qdrant-hnsw": {
+      "load_s": 6.597444583981996,
+      "index_s": 1.0696413749828935,
+      "sizes": {
+        "disk_bytes": 216257159
+      },
+      "notes": {
+        "segments": "2",
+        "indexed_vectors": "0",
+        "index_params": "m = 16, ef_construct = 100"
+      }
+    },
+    "opensearch-hnsw": {
+      "load_s": 45.403017125005135,
+      "index_s": 4.2092044159944635,
+      "sizes": {
+        "store_bytes": 36420473,
+        "graph_memory_bytes": 14641152
+      },
+      "notes": {
+        "index_params": "m = 16, ef_construction = 100",
+        "segments": "1 (force-merged)"
+      }
+    }
+  }
+}

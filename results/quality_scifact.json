@@ -1,0 +1,112 @@
+{
+  "dataset": "scifact",
+  "info": {
+    "name": "scifact",
+    "licence": "claims and annotations CC BY 4.0; abstracts ODC-By 1.0 (S2ORC)",
+    "source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "role": "quality: hybrid vs vector vs BM25"
+  },
+  "docs": 5183,
+  "queries": 300,
+  "scores": {
+    "vector, exact kNN": {
+      "ndcg@10": 0.7127069247605036,
+      "recall@100": 0.9416666666666667
+    },
+    "vector, pgvector-hnsw": {
+      "ndcg@10": 0.7127069247605036,
+      "recall@100": 0.9416666666666667
+    },
+    "Postgres full-text, OR + ts_rank norm 1": {
+      "ndcg@10": 0.6043855267708863,
+      "recall@100": 0.8572222222222221
+    },
+    "Postgres full-text, OR + ts_rank_cd": {
+      "ndcg@10": 0.3297124063094254,
+      "recall@100": 0.7556666666666666
+    },
+    "Postgres full-text, AND (websearch_to_tsquery)": {
+      "ndcg@10": 0.07237785224119891,
+      "recall@100": 0.07277777777777777
+    },
+    "vector, qdrant-hnsw": {
+      "ndcg@10": 0.7127069247605036,
+      "recall@100": 0.9416666666666667
+    },
+    "vector, opensearch-hnsw": {
+      "ndcg@10": 0.7127069247605036,
+      "recall@100": 0.945
+    },
+    "BM25, OpenSearch": {
+      "ndcg@10": 0.6825754256005102,
+      "recall@100": 0.9282222222222223
+    },
+    "hybrid, OpenSearch native RRF": {
+      "ndcg@10": 0.7217372120645337,
+      "recall@100": 0.9683333333333334
+    },
+    "hybrid, RRF(exact vector, BM25)": {
+      "ndcg@10": 0.7257547927185977,
+      "recall@100": 0.9683333333333334
+    },
+    "hybrid, RRF(pgvector, Postgres ts_rank)": {
+      "ndcg@10": 0.6896345048367347,
+      "recall@100": 0.9483333333333334
+    },
+    "hybrid, RRF(pgvector, Postgres ts_rank_cd)": {
+      "ndcg@10": 0.5798155827991452,
+      "recall@100": 0.945
+    },
+    "vector, exact kNN (bge-base)": {
+      "ndcg@10": 0.740391287918679,
+      "recall@100": 0.9666666666666667
+    },
+    "hybrid, RRF(exact bge-base, BM25)": {
+      "ndcg@10": 0.7410766773564897,
+      "recall@100": 0.9733333333333334
+    }
+  },
+  "seconds": {
+    "Postgres full-text, OR + ts_rank norm 1": 60.16825620800955,
+    "Postgres full-text, OR + ts_rank_cd": 23.122135417012032,
+    "Postgres full-text, AND (websearch_to_tsquery)": 0.2636108750011772
+  },
+  "builds": {
+    "pgvector-hnsw": {
+      "load_s": 2.216033792006783,
+      "index_s": 5.640515624982072,
+      "sizes": {
+        "index_bytes": 10625024,
+        "table_bytes": 24313856,
+        "total_bytes": 39657472
+      },
+      "notes": {
+        "index_params": "m = 16, ef_construction = 100"
+      }
+    },
+    "qdrant-hnsw": {
+      "load_s": 0.6937309580098372,
+      "index_s": 1.0734963750001043,
+      "sizes": {
+        "disk_bytes": 216140113
+      },
+      "notes": {
+        "segments": "2",
+        "indexed_vectors": "0",
+        "index_params": "m = 16, ef_construct = 100"
+      }
+    },
+    "opensearch-hnsw": {
+      "load_s": 9.923652416007826,
+      "index_s": 4.336261416989146,
+      "sizes": {
+        "store_bytes": 23720448,
+        "graph_memory_bytes": 8748032
+      },
+      "notes": {
+        "index_params": "m = 16, ef_construction = 100",
+        "segments": "1 (force-merged)"
+      }
+    }
+  }
+}
