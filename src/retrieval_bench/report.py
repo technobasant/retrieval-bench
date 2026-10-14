@@ -63,7 +63,10 @@ def chart_recall_latency(ann: dict[str, dict[str, Any]]) -> None:
     axes[0].set_yscale("log")
     axes[1].set_yscale("log")
     axes[0].legend(fontsize=8)
-    fig.suptitle("Recall vs latency, args.me corpus (382,545 x 384-d), labels = ef_search / probes")
+    fig.suptitle(
+        "Recall vs latency, 381,559 x 384-d (args.me less near-duplicates), "
+        "labels = ef_search / probes"
+    )
     _save(fig, "recall_latency.png")
 
 

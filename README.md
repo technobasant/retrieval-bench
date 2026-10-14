@@ -26,10 +26,12 @@ environment and every table.
 | Does the engine change retrieval quality? | **No.** On the same vectors, pgvector, Qdrant and OpenSearch are within 0.0015 nDCG@10 of exact search on SciFact, ArguAna and Touché 2020 |
 | Is hybrid search worth it? | **As a hedge.** RRF of BM25 and vectors: +1.3 points of nDCG@10 over vector search on SciFact, +7.3 on Touché (where BM25 alone wins), **−2.2 on ArguAna**. The best recall@100 of any bge-small method on all three |
 | Can Postgres do the keyword half? | **Not with built-in full-text.** The best variant measured trails BM25 by 8–23 points, hybrid built on it scores *below vector search alone* on all three datasets, and a long ArguAna query takes about 8 s. The ranker most examples use (`ts_rank_cd`) halves SciFact's score; AND semantics find nothing for 274 of 300 queries |
-| What does a selective filter do? | **Post-filtering silently returns less.** At 1% selectivity pgvector's HNSW returns 0.38 rows of 10 and OpenSearch's post-filter 0.10. pgvector's `relaxed_order` iterative scan brings recall back to 0.964; Qdrant and OpenSearch switch to exact search (1.000). The middle is the risk: at 10%, OpenSearch's efficient filter gives 0.743, Qdrant 0.927, pgvector 0.949 |
-| What does it cost to hold 381,559 vectors? | pgvector: 739 MiB of HNSW index on a 597 MiB table, every vector stored twice. Qdrant: 821 MiB on disk. OpenSearch: 1,181 MiB store, 614 MiB native graph, 3.6 GiB container including a 2 GiB heap |
+| How fast, at the same recall? | **Indistinguishable single-client.** At recall@10 ≈ 0.97 over 381,559 vectors: p50 0.66 ms pgvector HNSW, 0.68 Qdrant, 0.79 OpenSearch, on round-trip floors of 0.15–0.28 ms. IVFFlat needs 3.78 ms for the same recall. Past 0.99 recall pgvector's p95 grows fastest (9.05 ms at `ef_search` 640, against 4.61 and 2.98) |
+| How far does it scale on 4 CPUs? | Peak throughput at 8 clients: **Qdrant 5,643 QPS** (p95 2.1 ms), OpenSearch 4,920, pgvector HNSW 4,483; IVFFlat tops out at 732 |
+| What does a selective filter do? | **Post-filtering silently returns less.** At 1% selectivity pgvector's HNSW returns 0.38 rows of 10 and OpenSearch's post-filter 0.10, as fast as a full answer. pgvector's `relaxed_order` iterative scan brings recall back to 0.964 at 13× the latency; Qdrant and OpenSearch switch to exact search (1.000, about 1 ms). The middle is the risk: at 10%, OpenSearch's efficient filter gives 0.745, Qdrant 0.925, pgvector 0.949 |
+| What does it cost to build and hold? | Median build from scratch: pgvector HNSW 66 s, IVFFlat 16 s, Qdrant 76 s, OpenSearch 91 s. pgvector: 739 MiB of HNSW index on a 597 MiB table, every vector stored twice. Qdrant: 821 MiB on disk. OpenSearch: 1,181 MiB store, 614 MiB native graph, 3.7 GiB container including a 2 GiB heap |
+| What happens while rows are written? | **pgvector is slow to write and steady to read**: 639 rows/s, query p50 unchanged, everything searchable on commit. **Qdrant ingests 25× faster** (15,921 rows/s) but its p50 rose from 0.66 to 2.30 ms until the optimiser finished, 86 s later. OpenSearch: 3,086 rows/s, searchable within its 1 s refresh |
 | Would a bigger model help more? | **Yes, here.** bge-base adds 2.8 and 3.4 points of nDCG@10 on SciFact and ArguAna, more than fusion did, for 3.4–3.5× the embedding time |
-| Latency, throughput, build time, writes under load? | **Not in this release.** The machine went on battery mid-project and Low Power Mode multiplied pgvector's latency between two runs; the harness now refuses to time on battery, and mains power did not return in time. `make ann churn` measures them |
 
 Each failure here changed the design; the [failure log](#failure-log) lists what and where.
 
@@ -85,22 +87,30 @@ make smoke                     # the CI run: synthetic data through every adapte
 ## Decisions the numbers support
 
 * **Choose the engine for operations, not for quality.** Given the same vectors the three
-  return the same documents (within 0.0015 nDCG@10); what differs is memory, filtering
-  behaviour and, once measured, latency and build cost.
+  return the same documents (within 0.0015 nDCG@10), and at recall ≈ 0.97 their median
+  latency differs by 0.13 ms. What differs is write behaviour, filtering, memory and
+  throughput under load.
 * **Never post-filter a selective query.** It does not fail, it returns four rows
   instead of ten (pgvector, 10%) or almost none (OpenSearch, 1%). On pgvector 0.8+, set
   `hnsw.iterative_scan = relaxed_order`; it beat `strict_order` by 4–7 points of recall
   at 10% and 1%. In OpenSearch, put the filter inside the `knn` clause.
 * **Test the middle selectivities, not just the extremes.** 1% is easy for Qdrant and
   OpenSearch because they fall back to exact search; at 10% OpenSearch's filtered graph
-  walk lost a quarter of its recall (0.743).
+  walk lost nearly a quarter of its recall (0.745).
 * **For hybrid, use a real BM25.** Postgres's built-in full-text made hybrid worse than
   no hybrid on every dataset. If it has to be Postgres, OR the terms and rank with
   `ts_rank(…, 1)`, and expect seconds per long query.
+* **Match the engine to the write pattern.** For a corpus that changes all day, pgvector's
+  synchronous index keeps reads steady and writes slow (639 rows/s); for bulk refreshes,
+  Qdrant loads 25× faster but needs its optimiser's time (86 s here) before query latency
+  recovers. Plan reindexing windows accordingly.
+* **Do not use IVFFlat for latency-sensitive search at this size.** Same recall, 5.7× the
+  latency of HNSW and a sixth of the throughput; it wins only on build time (16 s) and
+  insert speed.
 * **Measure hybrid on your own data before turning it on.** It lost 2.2 points on
   ArguAna. Where both were measured, a better embedding model gained more than fusion.
 * **Pick `ef_search` from a recall measurement, not a default.** The same value gave
-  recall@10 from 0.81 to 0.90 across engines, and builds of one engine vary by a point.
+  recall@10 from 0.82 to 0.90 across engines, and builds of one engine vary by a point.
 * **Check an evaluation set for near-duplicates of its own queries.** 98.5% of the ANN
   queries here had one; recall looked like 0.965 at `ef_search = 10` until they were
   held out.

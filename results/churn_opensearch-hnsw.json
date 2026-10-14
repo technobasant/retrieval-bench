@@ -1,0 +1,50 @@
+{
+  "engine": "opensearch-hnsw",
+  "power": {
+    "source": "AC",
+    "low_power_mode": false
+  },
+  "initial_rows": 343403,
+  "inserted_rows": 38156,
+  "batch": 500,
+  "operating_point": {
+    "ef": 40,
+    "target_recall": 0.95,
+    "reached": true
+  },
+  "build": {
+    "load_s": 51.25645174999954,
+    "index_s": 24.46502920903731,
+    "sizes": {
+      "store_bytes": 1114743210,
+      "graph_memory_bytes": 579757056
+    },
+    "notes": {
+      "index_params": "m = 16, ef_construction = 100",
+      "segments": "1 (force-merged)"
+    }
+  },
+  "insert_seconds": 12.363851750036702,
+  "insert_rows_per_s": 3086.093296119208,
+  "before": {
+    "p50_ms": 1.1949579929932952,
+    "p95_ms": 1.972291967831552,
+    "recall": 0.9301
+  },
+  "during": {
+    "queries": 8001,
+    "p50_ms": 1.1493749916553497,
+    "p95_ms": 3.053791995625943
+  },
+  "after_last_ack": {
+    "recall": 0.9649000000000001,
+    "p50_ms": 1.5686660190112889,
+    "p95_ms": 3.5978330415673554
+  },
+  "settle_seconds": 0.001610292005352676,
+  "after_settle": {
+    "recall": 0.965,
+    "p50_ms": 1.7150419880636036,
+    "p95_ms": 2.5565840187482536
+  }
+}

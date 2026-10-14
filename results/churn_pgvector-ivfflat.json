@@ -1,0 +1,50 @@
+{
+  "engine": "pgvector-ivfflat",
+  "power": {
+    "source": "AC",
+    "low_power_mode": false
+  },
+  "initial_rows": 343403,
+  "inserted_rows": 38156,
+  "batch": 500,
+  "operating_point": {
+    "probes": 16,
+    "target_recall": 0.95,
+    "reached": true
+  },
+  "build": {
+    "load_s": 5.3222482920391485,
+    "index_s": 8.468211375002284,
+    "sizes": {
+      "index_bytes": 564609024,
+      "table_bytes": 563273728,
+      "total_bytes": 1135616000
+    },
+    "notes": {
+      "index_params": "lists = 400"
+    }
+  },
+  "insert_seconds": 1.9924057500320487,
+  "insert_rows_per_s": 19150.717668520203,
+  "before": {
+    "p50_ms": 2.855124999769032,
+    "p95_ms": 4.685416992288083,
+    "recall": 0.9665
+  },
+  "during": {
+    "queries": 490,
+    "p50_ms": 3.892624983564019,
+    "p95_ms": 5.917416012380272
+  },
+  "after_last_ack": {
+    "recall": 0.9675,
+    "p50_ms": 3.927999990992248,
+    "p95_ms": 6.0609999927692115
+  },
+  "settle_seconds": 8.750008419156075e-06,
+  "after_settle": {
+    "recall": 0.9675,
+    "p50_ms": 4.270125005859882,
+    "p95_ms": 8.46933398861438
+  }
+}

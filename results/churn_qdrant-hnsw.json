@@ -1,0 +1,50 @@
+{
+  "engine": "qdrant-hnsw",
+  "power": {
+    "source": "AC",
+    "low_power_mode": false
+  },
+  "initial_rows": 343403,
+  "inserted_rows": 38156,
+  "batch": 500,
+  "operating_point": {
+    "ef": 40,
+    "target_recall": 0.95,
+    "reached": true
+  },
+  "build": {
+    "load_s": 16.564413374988362,
+    "index_s": 48.428246875002515,
+    "sizes": {
+      "disk_bytes": 1614966357
+    },
+    "notes": {
+      "segments": "2",
+      "indexed_vectors": "343403",
+      "index_params": "m = 16, ef_construct = 100"
+    }
+  },
+  "insert_seconds": 2.396589000010863,
+  "insert_rows_per_s": 15920.960999081215,
+  "before": {
+    "p50_ms": 0.6642499938607216,
+    "p95_ms": 0.9354579960927367,
+    "recall": 0.9473
+  },
+  "during": {
+    "queries": 1826,
+    "p50_ms": 1.1769999982789159,
+    "p95_ms": 3.38229100452736
+  },
+  "after_last_ack": {
+    "recall": 0.9708,
+    "p50_ms": 2.2987499833106995,
+    "p95_ms": 3.7721249973401427
+  },
+  "settle_seconds": 86.07357675000094,
+  "after_settle": {
+    "recall": 0.9636,
+    "p50_ms": 0.804250012151897,
+    "p95_ms": 2.3945000139065087
+  }
+}
