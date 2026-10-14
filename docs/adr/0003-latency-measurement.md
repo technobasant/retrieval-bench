@@ -8,9 +8,9 @@ Server-side timers are not comparable: OpenSearch's `took` leaves out request pa
 the fetch phase, Qdrant reports its own search time, and Postgres reports nothing without
 `EXPLAIN ANALYZE`, which changes the query. An application sees round trip plus work.
 
-The machine is not a lab either. Two runs of the same pgvector sweep, an hour apart,
-disagreed by a factor of three: the second ran on battery, where this machine switches
-on Low Power Mode. Within one run, the passes right after an index build were up to
+The machine is not a lab either. Two runs of the pgvector sweep, an hour apart,
+disagreed several-fold (p50 at `ef_search = 10`: 1.26 ms, then 5.65 ms): the second ran
+on battery, where this machine switches on Low Power Mode. Within one run, the passes right after an index build were up to
 twice as slow as later ones, and background load from other work came and went.
 
 ## Decision

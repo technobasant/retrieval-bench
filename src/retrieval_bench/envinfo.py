@@ -41,7 +41,7 @@ def du_bytes(container: str, path: str) -> int:
 
 def power() -> dict[str, Any]:
     """Power source and Low Power Mode. On battery this machine throttles the CPU, which
-    tripled pgvector's latency between two runs; timed runs refuse to start on battery."""
+    multiplied pgvector's latency between two runs; timed runs refuse to start on it."""
     try:
         batt = _run("pmset", "-g", "batt")
         custom = _run("pmset", "-g")
