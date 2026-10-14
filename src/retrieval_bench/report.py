@@ -222,6 +222,11 @@ def tables(ann: dict[str, dict[str, Any]], quality: list[dict[str, Any]]) -> str
         for name, run in ann.items():
             b = run["build_median_s"]
             sizes = ", ".join(f"{k} {_fmt_bytes(v)}" for k, v in run["sizes"].items())
+            if not run.get("timed", True):
+                out.append(
+                    f"| {name} | – | – | – | {sizes} | {_fmt_bytes(run['memory_bytes'])} | – |"
+                )
+                continue
             out.append(
                 f"| {name} | {b['load']:.1f} | {b['index']:.1f} | {b['total']:.1f} | "
                 f"{sizes} | {_fmt_bytes(run['memory_bytes'])} | {run['floor_ms']:.2f} |"
@@ -235,6 +240,11 @@ def tables(ann: dict[str, dict[str, Any]], quality: list[dict[str, Any]]) -> str
         ]
         for name, run in ann.items():
             for p in run["sweep"]:
+                if not run.get("timed", True):
+                    out.append(
+                        f"| {name} | {p['knob']} | {p['value']} | {p['recall']:.3f} | – | – | – |"
+                    )
+                    continue
                 out.append(
                     f"| {name} | {p['knob']} | {p['value']} | {p['recall']:.3f} | "
                     f"{p['p50_ms']:.2f} | {p['p95_ms']:.2f} | {p['qps']:.0f} |"
@@ -249,6 +259,12 @@ def tables(ann: dict[str, dict[str, Any]], quality: list[dict[str, Any]]) -> str
         for name, run in ann.items():
             for p in run["filtered"]:
                 x = p["extra"]
+                if not run.get("timed", True):
+                    out.append(
+                        f"| {name} | {x['strategy']} | {x['selectivity']}% | "
+                        f"{p['recall']:.3f} | {p['returned']:.2f} | – | – |"
+                    )
+                    continue
                 out.append(
                     f"| {name} | {x['strategy']} | {x['selectivity']}% | {p['recall']:.3f} | "
                     f"{p['returned']:.2f} | {p['p50_ms']:.2f} | {p['p95_ms']:.2f} |"

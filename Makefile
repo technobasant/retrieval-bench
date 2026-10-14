@@ -2,7 +2,7 @@
 ENGINES := pgvector-hnsw pgvector-ivfflat qdrant-hnsw opensearch-hnsw
 DATASETS := scifact arguana webis-touche2020
 
-.PHONY: up down wait wait-ac data embed quality ann churn report smoke check
+.PHONY: up down wait wait-ac data embed quality ann ann-untimed churn report smoke check
 
 up:
 	docker compose up -d
@@ -35,6 +35,13 @@ ann:
 	for e in $(ENGINES); do \
 	  svc=$${e%%-*}; docker compose stop >/dev/null; docker compose up -d $$svc; $(MAKE) -s wait-$$svc; \
 	  $(MAKE) -s wait-ac; PYTHONUNBUFFERED=1 uv run rbench ann $$e || exit 1; \
+	done
+
+# Recall, rows returned and sizes only, for a machine that cannot time (on battery).
+ann-untimed:
+	for e in $(ENGINES); do \
+	  svc=$${e%%-*}; docker compose stop >/dev/null; docker compose up -d $$svc; $(MAKE) -s wait-$$svc; \
+	  PYTHONUNBUFFERED=1 uv run rbench ann $$e --untimed || exit 1; \
 	done
 
 # Updates while querying; needs each engine's operating point from `make ann`.
