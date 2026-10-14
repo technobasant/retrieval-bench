@@ -14,7 +14,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from . import datasets, embed, engines, envinfo
-from .bench import Point, run_concurrency, run_point
+from .bench import Point, recall_vs_truth, run_concurrency, run_point
 from .engines.base import Engine, Query
 from .engines.pgvector import PgVector
 from .metrics import median, ndcg_at_k, percentile, recall_vs_qrels, rrf
@@ -30,6 +30,8 @@ SELECTIVITY = (50, 10, 1)
 EF_SWEEP = (10, 20, 40, 80, 160, 320, 640)
 PROBE_SWEEP = (1, 2, 4, 8, 16, 32, 64)
 TARGET_RECALL = 0.95
+DUP_THRESHOLD = 0.95
+TRUTH_KEY = "touche_dedup"
 CHURN_COLLECTION, CHURN_BATCH = "churn", 500
 CLIENTS = (1, 2, 4, 8, 16)
 QUALITY_ENGINES = ("pgvector-hnsw", "qdrant-hnsw", "opensearch-hnsw")
@@ -92,17 +94,55 @@ def _at(vector: NDArray[np.float32], knob: str, value: int) -> Query:
     return Query(vector, k=10, ef=value)
 
 
-def ann(name: str, n_queries: int = 1000, builds: int = 3, reps: int = 3) -> Path:
+def ann_data(n_queries: int) -> tuple[list[str], NDArray[np.float32], NDArray[np.float32]]:
+    """The ANN corpus and query set.
+
+    ArguAna's arguments come from idebate.org, and args.me also collected idebate.org,
+    so 98.5% of the queries have a near-identical document (cosine >= 0.95) in the
+    corpus: recall would be measured on vectors the index already holds. Those
+    documents (986 of 382,545 for the first 1,000 queries) are left out, as ANN
+    benchmarks hold their test queries out of the index.
+    """
     corpus = embed.load_corpus(MODEL, ANN_CORPUS)
     queries = embed.load_queries(MODEL, ANN_QUERIES).vectors[:n_queries]
-    buckets = buckets_for(corpus.ids)
-    truth = cached_truth(f"{ANN_COLLECTION}_{n_queries}", corpus.vectors, queries, 10)
+    path = datasets.DATA_DIR / "truth" / f"{TRUTH_KEY}_{n_queries}_keep.npy"
+    if path.exists():
+        keep = np.load(path)
+    else:
+        step = 50_000
+        nearest = np.concatenate(
+            [
+                (queries @ corpus.vectors[s : s + step].T).max(axis=0)
+                for s in range(0, len(corpus.ids), step)
+            ]
+        )
+        keep = nearest < DUP_THRESHOLD
+        path.parent.mkdir(parents=True, exist_ok=True)
+        np.save(path, keep)
+    ids = [i for i, k in zip(corpus.ids, keep, strict=True) if k]
+    return ids, np.ascontiguousarray(corpus.vectors[keep]), queries
+
+
+def ann(name: str, n_queries: int = 1000, builds: int = 3, reps: int = 5) -> Path:
+    ids, vectors, queries = ann_data(n_queries)
+    buckets = buckets_for(ids)
+    truth = cached_truth(f"{TRUTH_KEY}_{n_queries}", vectors, queries, 10)
+    # Touché's 49 topics are short questions, the shape of real RAG queries; recall for
+    # them is checked at every sweep point (too few for latency).
+    topics = embed.load_queries(MODEL, ANN_CORPUS).vectors
+    topic_truth = cached_truth(f"{TRUTH_KEY}_topics", vectors, topics, 10)
     engine = engines.make(name, ANN_COLLECTION)
-    out: dict[str, Any] = {"engine": name, "corpus_rows": len(corpus.ids), "queries": n_queries}
+    removed = len(embed.load_corpus(MODEL, ANN_CORPUS).ids) - len(ids)
+    out: dict[str, Any] = {
+        "engine": name,
+        "corpus_rows": len(ids),
+        "near_duplicates_removed": removed,
+        "queries": n_queries,
+    }
 
     builds_out = []
     for i in range(builds):
-        stats = engine.build(corpus.vectors, buckets)
+        stats = engine.build(vectors, buckets)
         builds_out.append(asdict(stats))
         print(f"{name} build {i + 1}/{builds}: load {stats.load_s:.1f}s index {stats.index_s:.1f}s")
     out["builds"] = builds_out
@@ -118,6 +158,8 @@ def ann(name: str, n_queries: int = 1000, builds: int = 3, reps: int = 3) -> Pat
     sweep: list[Point] = []
     for v in values:
         point = run_point(engine, queries, truth, _at(queries[0], knob, v), knob, v, reps)
+        got = [engine.search(_at(t, knob, v)) for t in topics]
+        point.extra["recall_touche_topics"] = recall_vs_truth(got, topic_truth, 10)
         print(f"  {knob}={v}: recall {point.recall:.3f} p50 {point.p50_ms:.2f}ms")
         sweep.append(point)
     out["sweep"] = [p.as_dict() for p in sweep]
@@ -131,9 +173,7 @@ def ann(name: str, n_queries: int = 1000, builds: int = 3, reps: int = 3) -> Pat
     filtered = []
     for sel in SELECTIVITY:
         mask = buckets < sel
-        ftruth = cached_truth(
-            f"{ANN_COLLECTION}_{n_queries}_lt{sel}", corpus.vectors, queries, 10, mask
-        )
+        ftruth = cached_truth(f"{TRUTH_KEY}_{n_queries}_lt{sel}", vectors, queries, 10, mask)
         for strategy in engine.strategies():
             q = replace(base, bucket_lt=sel, strategy=strategy)
             point = run_point(engine, queries, ftruth, q, knob, op, reps)
@@ -147,7 +187,7 @@ def ann(name: str, n_queries: int = 1000, builds: int = 3, reps: int = 3) -> Pat
 
     conc = []
     for clients in CLIENTS:
-        result = run_concurrency(name, ANN_COLLECTION, queries[:500], base, clients, reps)
+        result = run_concurrency(name, ANN_COLLECTION, queries, base, clients, reps=3)
         print(f"  clients={clients}: {result['qps']:.0f} qps p95 {result['p95_ms']:.2f}ms")
         conc.append(result)
     out["concurrency"] = conc
@@ -186,21 +226,18 @@ def churn(name: str, n_queries: int = 1000, held_out: float = 0.1) -> Path:
     client queries at the operating point; then check recall over the full corpus."""
     import multiprocessing as mp
 
-    corpus = embed.load_corpus(MODEL, ANN_CORPUS)
-    queries = embed.load_queries(MODEL, ANN_QUERIES).vectors[:n_queries]
-    buckets = buckets_for(corpus.ids)
-    n = len(corpus.ids)
+    ids, vectors, queries = ann_data(n_queries)
+    buckets = buckets_for(ids)
+    n = len(ids)
     n0 = int(n * (1 - held_out))
-    truth_full = cached_truth(f"{ANN_COLLECTION}_{n_queries}", corpus.vectors, queries, 10)
-    truth_base = cached_truth(
-        f"{ANN_COLLECTION}_{n_queries}_first{n0}", corpus.vectors[:n0], queries, 10
-    )
+    truth_full = cached_truth(f"{TRUTH_KEY}_{n_queries}", vectors, queries, 10)
+    truth_base = cached_truth(f"{TRUTH_KEY}_{n_queries}_first{n0}", vectors[:n0], queries, 10)
     op = json.loads((RESULTS / f"ann_{name}.json").read_text())["operating_point"]
     knob = "probes" if "probes" in op else "ef"
     q = _at(queries[0], knob, op[knob])
 
     engine = engines.make(name, CHURN_COLLECTION)
-    build = engine.build(corpus.vectors[:n0], buckets[:n0])
+    build = engine.build(vectors[:n0], buckets[:n0])
     live = getattr(engine, "live", None)
     if live is not None:
         live()
@@ -208,7 +245,7 @@ def churn(name: str, n_queries: int = 1000, held_out: float = 0.1) -> Path:
 
     ctx = mp.get_context("spawn")
     out = ctx.Queue()
-    proc = ctx.Process(target=_inserter, args=(name, n0, corpus.vectors[n0:], buckets[n0:], out))
+    proc = ctx.Process(target=_inserter, args=(name, n0, vectors[n0:], buckets[n0:], out))
     proc.start()
     lat: list[float] = []
     i = 0

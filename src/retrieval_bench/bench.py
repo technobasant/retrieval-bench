@@ -2,8 +2,10 @@
 
 Latency is client-observed wall time per query (Python client, network to a local
 container, server work, response decoding), measured sequentially from one client.
-Each operating point runs `reps` full passes after a warm-up; the reported p50, p95
-and QPS are the medians across passes, and recall comes from the first pass.
+Each operating point runs one full warm-up pass over the query set, then `reps` timed
+passes; the reported p50, p95 and QPS are the medians across passes, and recall comes
+from the first timed pass. A 50-query warm-up proved too short: passes right after a
+build ran up to twice as slow as later ones.
 """
 
 from __future__ import annotations
@@ -54,10 +56,10 @@ def run_point(
     template: Query,
     knob: str,
     value: int,
-    reps: int = 3,
-    warmup: int = 50,
+    reps: int = 5,
+    warmup: int | None = None,
 ) -> Point:
-    for v in queries[:warmup]:
+    for v in queries[: len(queries) if warmup is None else warmup]:
         engine.search(replace(template, vector=v))
     p50s, p95s, qpss = [], [], []
     first: list[list[int]] = []
@@ -97,7 +99,7 @@ def _worker(
     out: Any,
 ) -> None:
     engine = engines.make(name, collection)
-    for v in queries[:20]:
+    for v in queries[:100]:
         engine.search(replace(template, vector=v))
     barrier.wait()
     times: list[tuple[float, float]] = []
