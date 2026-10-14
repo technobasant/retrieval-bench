@@ -3,8 +3,11 @@
 Filter strategies:
   efficient  filter inside the knn clause; OpenSearch picks exact search over the
              filtered set or filtered HNSW traversal per segment.
-  post       post_filter on the knn results: the classic top-k-then-filter that
-             returns fewer than k hits when the filter is selective.
+  post       the knn clause in a bool query with the filter beside it: the classic
+             top-k-then-filter that returns fewer than k hits when the filter is
+             selective. (The `post_filter` parameter returned fewer rows still: 1 of
+             the 4 passing rows of one traced query's top 10. Not explained here, and
+             not what this strategy is meant to show.)
 """
 
 from __future__ import annotations
@@ -162,13 +165,14 @@ class OpenSearchEngine:
         knn: dict[str, Any] = {"vector": q.vector.tolist(), "k": q.k}
         if q.ef is not None:
             knn["method_parameters"] = {"ef_search": q.ef}
-        body: dict[str, Any] = {"size": q.k, "_source": False, "query": {"knn": {"vec": knn}}}
+        query: dict[str, Any] = {"knn": {"vec": knn}}
         if q.bucket_lt is not None:
             flt = {"range": {"bucket": {"lt": q.bucket_lt}}}
             if q.strategy == "post":
-                body["post_filter"] = flt
+                query = {"bool": {"must": [query], "filter": [flt]}}
             else:
                 knn["filter"] = flt
+        body: dict[str, Any] = {"size": q.k, "_source": False, "query": query}
         res = self.client.search(index=self.index, body=body, filter_path="hits.hits._id")
         return [int(h["_id"]) for h in res.get("hits", {}).get("hits", [])]
 
