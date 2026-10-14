@@ -39,6 +39,29 @@ def du_bytes(container: str, path: str) -> int:
     return int(_run("docker", "exec", container, "du", "-sb", path).split()[0])
 
 
+def power() -> dict[str, Any]:
+    """Power source and Low Power Mode. On battery this machine throttles the CPU, which
+    tripled pgvector's latency between two runs; timed runs refuse to start on battery."""
+    try:
+        batt = _run("pmset", "-g", "batt")
+        custom = _run("pmset", "-g")
+    except (OSError, subprocess.CalledProcessError):
+        return {"source": "unknown", "low_power_mode": None}
+    source = "AC" if "AC Power" in batt.splitlines()[0] else "battery"
+    low = any(
+        line.split()[:1] == ["lowpowermode"] and line.split()[1] == "1"
+        for line in custom.splitlines()
+    )
+    return {"source": source, "low_power_mode": low}
+
+
+def require_ac() -> dict[str, Any]:
+    state = power()
+    if state["source"] == "battery" or state["low_power_mode"]:
+        raise SystemExit(f"timed runs need AC power and Low Power Mode off; now {state}")
+    return state
+
+
 def neighbours() -> dict[str, Any]:
     """Other containers sharing the Docker VM. Counted, not named: they belong to
     unrelated projects and only matter as background load."""
@@ -70,4 +93,5 @@ def collect() -> dict[str, Any]:
         "docker_vm_mem_bytes": info.get("MemTotal"),
         "engine_images": images,
         "neighbours": neighbours(),
+        "power": power(),
     }

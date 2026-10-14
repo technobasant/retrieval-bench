@@ -14,7 +14,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from . import datasets, embed, engines, envinfo
-from .bench import Point, recall_vs_truth, run_concurrency, run_point
+from .bench import Point, recall_vs_truth, run_concurrency, run_point, run_points
 from .engines.base import Engine, Query
 from .engines.pgvector import PgVector
 from .metrics import median, ndcg_at_k, percentile, recall_vs_qrels, rrf
@@ -131,6 +131,7 @@ def ann(name: str, n_queries: int = 1000, builds: int = 3, reps: int = 5) -> Pat
     # them is checked at every sweep point (too few for latency).
     topics = embed.load_queries(MODEL, ANN_CORPUS).vectors
     topic_truth = cached_truth(f"{TRUTH_KEY}_topics", vectors, topics, 10)
+    power_at_start = envinfo.require_ac()
     engine = engines.make(name, ANN_COLLECTION)
     removed = len(embed.load_corpus(MODEL, ANN_CORPUS).ids) - len(ids)
     out: dict[str, Any] = {
@@ -155,13 +156,12 @@ def ann(name: str, n_queries: int = 1000, builds: int = 3, reps: int = 5) -> Pat
 
     knob = "probes" if name.endswith("ivfflat") else "ef"
     values = PROBE_SWEEP if knob == "probes" else EF_SWEEP
-    sweep: list[Point] = []
-    for v in values:
-        point = run_point(engine, queries, truth, _at(queries[0], knob, v), knob, v, reps)
+    cases = [(_at(queries[0], knob, v), truth, knob, v) for v in values]
+    sweep: list[Point] = run_points(engine, queries, cases, reps)
+    for v, point in zip(values, sweep, strict=True):
         got = [engine.search(_at(t, knob, v)) for t in topics]
         point.extra["recall_touche_topics"] = recall_vs_truth(got, topic_truth, 10)
         print(f"  {knob}={v}: recall {point.recall:.3f} p50 {point.p50_ms:.2f}ms")
-        sweep.append(point)
     out["sweep"] = [p.as_dict() for p in sweep]
     reaching = [p.value for p in sweep if p.recall >= TARGET_RECALL]
     op = min(reaching) if reaching else values[-1]
@@ -170,19 +170,23 @@ def ann(name: str, n_queries: int = 1000, builds: int = 3, reps: int = 5) -> Pat
     out["memory_bytes"] = envinfo.container_mem_bytes(CONTAINER[name])
     out["sizes"] = engine.sizes()
 
-    filtered = []
+    fcases = []
     for sel in SELECTIVITY:
         mask = buckets < sel
         ftruth = cached_truth(f"{TRUTH_KEY}_{n_queries}_lt{sel}", vectors, queries, 10, mask)
         for strategy in engine.strategies():
-            q = replace(base, bucket_lt=sel, strategy=strategy)
-            point = run_point(engine, queries, ftruth, q, knob, op, reps)
-            point.extra.update({"selectivity": sel, "strategy": strategy})
-            explain = getattr(engine, "explain", None)
-            if explain is not None:
-                point.extra["plan"] = explain(q)
-            print(f"  filter {sel}% {strategy}: recall {point.recall:.3f} n={point.returned:.1f}")
-            filtered.append(point.as_dict())
+            fcases.append((replace(base, bucket_lt=sel, strategy=strategy), ftruth, knob, op))
+    filtered = []
+    explain = getattr(engine, "explain", None)
+    for (q, _, _, _), point in zip(fcases, run_points(engine, queries, fcases, reps), strict=True):
+        point.extra.update({"selectivity": q.bucket_lt, "strategy": q.strategy})
+        if explain is not None:
+            point.extra["plan"] = explain(q)
+        print(
+            f"  filter {q.bucket_lt}% {q.strategy}: recall {point.recall:.3f} "
+            f"n={point.returned:.1f}"
+        )
+        filtered.append(point.as_dict())
     out["filtered"] = filtered
 
     conc = []
@@ -192,6 +196,8 @@ def ann(name: str, n_queries: int = 1000, builds: int = 3, reps: int = 5) -> Pat
         conc.append(result)
     out["concurrency"] = conc
     out["environment"] = envinfo.collect()
+    if out["environment"]["power"] != power_at_start:
+        raise SystemExit(f"power changed during the run: {power_at_start} -> now; rerun")
     engine.drop()
     engine.close()
     return _write(f"ann_{name}", out)
@@ -232,6 +238,7 @@ def churn(name: str, n_queries: int = 1000, held_out: float = 0.1) -> Path:
     n0 = int(n * (1 - held_out))
     truth_full = cached_truth(f"{TRUTH_KEY}_{n_queries}", vectors, queries, 10)
     truth_base = cached_truth(f"{TRUTH_KEY}_{n_queries}_first{n0}", vectors[:n0], queries, 10)
+    power_at_start = envinfo.require_ac()
     op = json.loads((RESULTS / f"ann_{name}.json").read_text())["operating_point"]
     knob = "probes" if "probes" in op else "ef"
     q = _at(queries[0], knob, op[knob])
@@ -266,6 +273,7 @@ def churn(name: str, n_queries: int = 1000, held_out: float = 0.1) -> Path:
     inserted = n - n0
     result = {
         "engine": name,
+        "power": power_at_start,
         "initial_rows": n0,
         "inserted_rows": inserted,
         "batch": CHURN_BATCH,
