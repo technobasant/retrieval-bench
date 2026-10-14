@@ -1,0 +1,306 @@
+{
+  "engine": "qdrant-hnsw",
+  "corpus_rows": 381559,
+  "near_duplicates_removed": 986,
+  "queries": 1000,
+  "timed": false,
+  "builds": [
+    {
+      "load_s": 57.98435108398553,
+      "index_s": 136.1311389580369,
+      "sizes": {
+        "disk_bytes": 860816774
+      },
+      "notes": {
+        "segments": "2",
+        "indexed_vectors": "381559",
+        "index_params": "m = 16, ef_construct = 100"
+      }
+    }
+  ],
+  "build_median_s": {
+    "load": 57.98435108398553,
+    "index": 136.1311389580369,
+    "total": 194.11549004202243
+  },
+  "floor_ms": 0.6442919839173555,
+  "sweep": [
+    {
+      "engine": "qdrant-hnsw",
+      "knob": "ef",
+      "value": 10,
+      "recall": 0.8455,
+      "p50_ms": 2.01645796187222,
+      "p95_ms": 4.761332995258272,
+      "qps": 380.0355361733915,
+      "returned": 10.0,
+      "extra": {
+        "reps": {
+          "p50": [
+            2.01645796187222
+          ],
+          "p95": [
+            4.761332995258272
+          ],
+          "qps": [
+            380.0355361733915
+          ]
+        },
+        "recall_touche_topics": 0.9448979591836734
+      }
+    },
+    {
+      "engine": "qdrant-hnsw",
+      "knob": "ef",
+      "value": 20,
+      "recall": 0.9244000000000001,
+      "p50_ms": 1.714874990284443,
+      "p95_ms": 4.16045798920095,
+      "qps": 465.90454275316705,
+      "returned": 10.0,
+      "extra": {
+        "reps": {
+          "p50": [
+            1.714874990284443
+          ],
+          "p95": [
+            4.16045798920095
+          ],
+          "qps": [
+            465.90454275316705
+          ]
+        },
+        "recall_touche_topics": 0.9795918367346939
+      }
+    },
+    {
+      "engine": "qdrant-hnsw",
+      "knob": "ef",
+      "value": 40,
+      "recall": 0.9641000000000001,
+      "p50_ms": 1.6358750290237367,
+      "p95_ms": 2.9937910148873925,
+      "qps": 522.2785078753147,
+      "returned": 10.0,
+      "extra": {
+        "reps": {
+          "p50": [
+            1.6358750290237367
+          ],
+          "p95": [
+            2.9937910148873925
+          ],
+          "qps": [
+            522.2785078753147
+          ]
+        },
+        "recall_touche_topics": 0.9938775510204082
+      }
+    },
+    {
+      "engine": "qdrant-hnsw",
+      "knob": "ef",
+      "value": 80,
+      "recall": 0.9856,
+      "p50_ms": 1.8039580318145454,
+      "p95_ms": 2.9857500339858234,
+      "qps": 496.33764858249725,
+      "returned": 10.0,
+      "extra": {
+        "reps": {
+          "p50": [
+            1.8039580318145454
+          ],
+          "p95": [
+            2.9857500339858234
+          ],
+          "qps": [
+            496.33764858249725
+          ]
+        },
+        "recall_touche_topics": 0.9938775510204082
+      }
+    },
+    {
+      "engine": "qdrant-hnsw",
+      "knob": "ef",
+      "value": 160,
+      "recall": 0.9948999999999999,
+      "p50_ms": 2.895458019338548,
+      "p95_ms": 5.921624950133264,
+      "qps": 290.0080026791696,
+      "returned": 10.0,
+      "extra": {
+        "reps": {
+          "p50": [
+            2.895458019338548
+          ],
+          "p95": [
+            5.921624950133264
+          ],
+          "qps": [
+            290.0080026791696
+          ]
+        },
+        "recall_touche_topics": 0.9959183673469387
+      }
+    },
+    {
+      "engine": "qdrant-hnsw",
+      "knob": "ef",
+      "value": 320,
+      "recall": 0.9981,
+      "p50_ms": 4.542790993582457,
+      "p95_ms": 9.231334028299898,
+      "qps": 178.942674707114,
+      "returned": 10.0,
+      "extra": {
+        "reps": {
+          "p50": [
+            4.542790993582457
+          ],
+          "p95": [
+            9.231334028299898
+          ],
+          "qps": [
+            178.942674707114
+          ]
+        },
+        "recall_touche_topics": 0.9979591836734694
+      }
+    },
+    {
+      "engine": "qdrant-hnsw",
+      "knob": "ef",
+      "value": 640,
+      "recall": 0.999,
+      "p50_ms": 8.267791999969631,
+      "p95_ms": 15.836457954719663,
+      "qps": 99.70083311392705,
+      "returned": 10.0,
+      "extra": {
+        "reps": {
+          "p50": [
+            8.267791999969631
+          ],
+          "p95": [
+            15.836457954719663
+          ],
+          "qps": [
+            99.70083311392705
+          ]
+        },
+        "recall_touche_topics": 1.0
+      }
+    }
+  ],
+  "operating_point": {
+    "ef": 40,
+    "target_recall": 0.95,
+    "reached": true
+  },
+  "memory_bytes": 476263219,
+  "sizes": {
+    "disk_bytes": 860816774
+  },
+  "filtered": [
+    {
+      "engine": "qdrant-hnsw",
+      "knob": "ef",
+      "value": 40,
+      "recall": 0.9256000000000001,
+      "p50_ms": 1.9103330560028553,
+      "p95_ms": 3.448625036980957,
+      "qps": 460.2717758300179,
+      "returned": 10.0,
+      "extra": {
+        "reps": {
+          "p50": [
+            1.9103330560028553
+          ],
+          "p95": [
+            3.448625036980957
+          ],
+          "qps": [
+            460.2717758300179
+          ]
+        },
+        "selectivity": 50,
+        "strategy": "default"
+      }
+    },
+    {
+      "engine": "qdrant-hnsw",
+      "knob": "ef",
+      "value": 40,
+      "recall": 0.9271,
+      "p50_ms": 1.5232909936457872,
+      "p95_ms": 3.54695797432214,
+      "qps": 524.1799858417335,
+      "returned": 10.0,
+      "extra": {
+        "reps": {
+          "p50": [
+            1.5232909936457872
+          ],
+          "p95": [
+            3.54695797432214
+          ],
+          "qps": [
+            524.1799858417335
+          ]
+        },
+        "selectivity": 10,
+        "strategy": "default"
+      }
+    },
+    {
+      "engine": "qdrant-hnsw",
+      "knob": "ef",
+      "value": 40,
+      "recall": 1.0,
+      "p50_ms": 1.7568329931236804,
+      "p95_ms": 3.416916006244719,
+      "qps": 474.0193827797332,
+      "returned": 10.0,
+      "extra": {
+        "reps": {
+          "p50": [
+            1.7568329931236804
+          ],
+          "p95": [
+            3.416916006244719
+          ],
+          "qps": [
+            474.0193827797332
+          ]
+        },
+        "selectivity": 1,
+        "strategy": "default"
+      }
+    }
+  ],
+  "concurrency": [],
+  "environment": {
+    "host_cpu": "Apple M5",
+    "host_cores": "10",
+    "host_mem_bytes": 25769803776,
+    "host_os": "Darwin 27.0.1",
+    "python": "3.12.15",
+    "docker_server": "29.8.2",
+    "docker_vm_cpus": 8,
+    "docker_vm_mem_bytes": 12526637056,
+    "engine_images": {
+      "rbench-qdrant": "qdrant/qdrant:v1.19.2"
+    },
+    "neighbours": {
+      "containers": 13,
+      "mem_bytes": 293960936,
+      "cpu_percent": 58.8
+    },
+    "power": {
+      "source": "battery",
+      "low_power_mode": true
+    }
+  }
+}

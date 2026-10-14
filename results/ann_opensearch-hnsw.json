@@ -1,0 +1,382 @@
+{
+  "engine": "opensearch-hnsw",
+  "corpus_rows": 381559,
+  "near_duplicates_removed": 986,
+  "queries": 1000,
+  "timed": false,
+  "builds": [
+    {
+      "load_s": 154.65629433299182,
+      "index_s": 71.2811779580079,
+      "sizes": {
+        "store_bytes": 1238634174,
+        "graph_memory_bytes": 644178944
+      },
+      "notes": {
+        "index_params": "m = 16, ef_construction = 100",
+        "segments": "1 (force-merged)"
+      }
+    }
+  ],
+  "build_median_s": {
+    "load": 154.65629433299182,
+    "index": 71.2811779580079,
+    "total": 225.93747229099972
+  },
+  "floor_ms": 0.7014159928075969,
+  "sweep": [
+    {
+      "engine": "opensearch-hnsw",
+      "knob": "ef",
+      "value": 10,
+      "recall": 0.8122999999999999,
+      "p50_ms": 2.6245000190101564,
+      "p95_ms": 5.2907500066794455,
+      "qps": 316.5338571273388,
+      "returned": 10.0,
+      "extra": {
+        "reps": {
+          "p50": [
+            2.6245000190101564
+          ],
+          "p95": [
+            5.2907500066794455
+          ],
+          "qps": [
+            316.5338571273388
+          ]
+        },
+        "recall_touche_topics": 0.9081632653061225
+      }
+    },
+    {
+      "engine": "opensearch-hnsw",
+      "knob": "ef",
+      "value": 20,
+      "recall": 0.9191000000000001,
+      "p50_ms": 2.2988750133663416,
+      "p95_ms": 5.480041960254312,
+      "qps": 340.7064383762703,
+      "returned": 10.0,
+      "extra": {
+        "reps": {
+          "p50": [
+            2.2988750133663416
+          ],
+          "p95": [
+            5.480041960254312
+          ],
+          "qps": [
+            340.7064383762703
+          ]
+        },
+        "recall_touche_topics": 0.9795918367346939
+      }
+    },
+    {
+      "engine": "opensearch-hnsw",
+      "knob": "ef",
+      "value": 40,
+      "recall": 0.962,
+      "p50_ms": 2.3667500354349613,
+      "p95_ms": 8.226041973102838,
+      "qps": 269.42370944489375,
+      "returned": 10.0,
+      "extra": {
+        "reps": {
+          "p50": [
+            2.3667500354349613
+          ],
+          "p95": [
+            8.226041973102838
+          ],
+          "qps": [
+            269.42370944489375
+          ]
+        },
+        "recall_touche_topics": 0.9897959183673469
+      }
+    },
+    {
+      "engine": "opensearch-hnsw",
+      "knob": "ef",
+      "value": 80,
+      "recall": 0.9841,
+      "p50_ms": 2.689666987862438,
+      "p95_ms": 10.905750037636608,
+      "qps": 200.9064581569379,
+      "returned": 10.0,
+      "extra": {
+        "reps": {
+          "p50": [
+            2.689666987862438
+          ],
+          "p95": [
+            10.905750037636608
+          ],
+          "qps": [
+            200.9064581569379
+          ]
+        },
+        "recall_touche_topics": 0.9959183673469387
+      }
+    },
+    {
+      "engine": "opensearch-hnsw",
+      "knob": "ef",
+      "value": 160,
+      "recall": 0.9952000000000001,
+      "p50_ms": 2.6350420084781945,
+      "p95_ms": 5.159166001249105,
+      "qps": 323.50973998686817,
+      "returned": 10.0,
+      "extra": {
+        "reps": {
+          "p50": [
+            2.6350420084781945
+          ],
+          "p95": [
+            5.159166001249105
+          ],
+          "qps": [
+            323.50973998686817
+          ]
+        },
+        "recall_touche_topics": 0.9959183673469387
+      }
+    },
+    {
+      "engine": "opensearch-hnsw",
+      "knob": "ef",
+      "value": 320,
+      "recall": 0.9975999999999999,
+      "p50_ms": 3.3143750042654574,
+      "p95_ms": 7.675500004552305,
+      "qps": 229.08716268104274,
+      "returned": 10.0,
+      "extra": {
+        "reps": {
+          "p50": [
+            3.3143750042654574
+          ],
+          "p95": [
+            7.675500004552305
+          ],
+          "qps": [
+            229.08716268104274
+          ]
+        },
+        "recall_touche_topics": 0.9979591836734694
+      }
+    },
+    {
+      "engine": "opensearch-hnsw",
+      "knob": "ef",
+      "value": 640,
+      "recall": 0.9986999999999999,
+      "p50_ms": 4.291707999072969,
+      "p95_ms": 8.379500010050833,
+      "qps": 197.41868487755082,
+      "returned": 10.0,
+      "extra": {
+        "reps": {
+          "p50": [
+            4.291707999072969
+          ],
+          "p95": [
+            8.379500010050833
+          ],
+          "qps": [
+            197.41868487755082
+          ]
+        },
+        "recall_touche_topics": 0.9979591836734694
+      }
+    }
+  ],
+  "operating_point": {
+    "ef": 40,
+    "target_recall": 0.95,
+    "reached": true
+  },
+  "memory_bytes": 3803193540,
+  "sizes": {
+    "store_bytes": 1238634174,
+    "graph_memory_bytes": 644178944
+  },
+  "filtered": [
+    {
+      "engine": "opensearch-hnsw",
+      "knob": "ef",
+      "value": 40,
+      "recall": 0.9401,
+      "p50_ms": 1.6143330140039325,
+      "p95_ms": 2.884457993786782,
+      "qps": 520.9180956621851,
+      "returned": 10.0,
+      "extra": {
+        "reps": {
+          "p50": [
+            1.6143330140039325
+          ],
+          "p95": [
+            2.884457993786782
+          ],
+          "qps": [
+            520.9180956621851
+          ]
+        },
+        "selectivity": 50,
+        "strategy": "efficient"
+      }
+    },
+    {
+      "engine": "opensearch-hnsw",
+      "knob": "ef",
+      "value": 40,
+      "recall": 0.5092,
+      "p50_ms": 2.3046249989420176,
+      "p95_ms": 7.083625008817762,
+      "qps": 296.76002591092595,
+      "returned": 5.12,
+      "extra": {
+        "reps": {
+          "p50": [
+            2.3046249989420176
+          ],
+          "p95": [
+            7.083625008817762
+          ],
+          "qps": [
+            296.76002591092595
+          ]
+        },
+        "selectivity": 50,
+        "strategy": "post"
+      }
+    },
+    {
+      "engine": "opensearch-hnsw",
+      "knob": "ef",
+      "value": 40,
+      "recall": 0.7425,
+      "p50_ms": 1.6616660286672413,
+      "p95_ms": 3.910625004209578,
+      "qps": 489.6497030435387,
+      "returned": 10.0,
+      "extra": {
+        "reps": {
+          "p50": [
+            1.6616660286672413
+          ],
+          "p95": [
+            3.910625004209578
+          ],
+          "qps": [
+            489.6497030435387
+          ]
+        },
+        "selectivity": 10,
+        "strategy": "efficient"
+      }
+    },
+    {
+      "engine": "opensearch-hnsw",
+      "knob": "ef",
+      "value": 40,
+      "recall": 0.0976,
+      "p50_ms": 1.674374972935766,
+      "p95_ms": 2.76962504722178,
+      "qps": 512.0481624890765,
+      "returned": 0.976,
+      "extra": {
+        "reps": {
+          "p50": [
+            1.674374972935766
+          ],
+          "p95": [
+            2.76962504722178
+          ],
+          "qps": [
+            512.0481624890765
+          ]
+        },
+        "selectivity": 10,
+        "strategy": "post"
+      }
+    },
+    {
+      "engine": "opensearch-hnsw",
+      "knob": "ef",
+      "value": 40,
+      "recall": 1.0,
+      "p50_ms": 2.01104098232463,
+      "p95_ms": 4.193708999082446,
+      "qps": 378.47538571648,
+      "returned": 10.0,
+      "extra": {
+        "reps": {
+          "p50": [
+            2.01104098232463
+          ],
+          "p95": [
+            4.193708999082446
+          ],
+          "qps": [
+            378.47538571648
+          ]
+        },
+        "selectivity": 1,
+        "strategy": "efficient"
+      }
+    },
+    {
+      "engine": "opensearch-hnsw",
+      "knob": "ef",
+      "value": 40,
+      "recall": 0.009800000000000001,
+      "p50_ms": 1.8074169638566673,
+      "p95_ms": 5.270291003398597,
+      "qps": 388.76366744726,
+      "returned": 0.098,
+      "extra": {
+        "reps": {
+          "p50": [
+            1.8074169638566673
+          ],
+          "p95": [
+            5.270291003398597
+          ],
+          "qps": [
+            388.76366744726
+          ]
+        },
+        "selectivity": 1,
+        "strategy": "post"
+      }
+    }
+  ],
+  "concurrency": [],
+  "environment": {
+    "host_cpu": "Apple M5",
+    "host_cores": "10",
+    "host_mem_bytes": 25769803776,
+    "host_os": "Darwin 27.0.1",
+    "python": "3.12.15",
+    "docker_server": "29.8.2",
+    "docker_vm_cpus": 8,
+    "docker_vm_mem_bytes": 12526637056,
+    "engine_images": {
+      "rbench-opensearch": "opensearchproject/opensearch:3.9.0"
+    },
+    "neighbours": {
+      "containers": 13,
+      "mem_bytes": 293473348,
+      "cpu_percent": 6.6
+    },
+    "power": {
+      "source": "battery",
+      "low_power_mode": true
+    }
+  }
+}
