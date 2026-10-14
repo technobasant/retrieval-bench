@@ -1,0 +1,263 @@
+"""The experiments behind MEASUREMENTS.md. Each writes one JSON file under results/."""
+
+from __future__ import annotations
+
+import json
+import time
+from dataclasses import asdict, replace
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from numpy.typing import NDArray
+
+from . import datasets, embed, engines, envinfo
+from .bench import Point, run_concurrency, run_point
+from .engines.base import Engine, Query
+from .metrics import median, ndcg_at_k, percentile, recall_vs_qrels, rrf
+from .truth import exact_topk
+
+RESULTS = Path("results")
+MODEL = "bge-small"
+# ANN runs: ArguAna's queries (same argument domain) against the 382k-document args.me
+# corpus. Recall is measured against exact kNN, which needs no relevance judgements,
+# so the 1,406 ArguAna queries stand in for Touché's 49.
+ANN_CORPUS, ANN_QUERIES, ANN_COLLECTION = "webis-touche2020", "arguana", "touche"
+SELECTIVITY = (50, 10, 1)
+EF_SWEEP = (10, 20, 40, 80, 160, 320, 640)
+PROBE_SWEEP = (1, 2, 4, 8, 16, 32, 64)
+TARGET_RECALL = 0.95
+CLIENTS = (1, 2, 4, 8, 16)
+QUALITY_ENGINES = ("pgvector-hnsw", "qdrant-hnsw", "opensearch-hnsw")
+FTS_VARIANTS = {
+    "ts_rank": "Postgres full-text, OR + ts_rank norm 1",
+    "ts_rank_cd": "Postgres full-text, OR + ts_rank_cd",
+    "and": "Postgres full-text, AND (websearch_to_tsquery)",
+}
+CONTAINER = {
+    "pgvector-hnsw": "rbench-pgvector",
+    "pgvector-ivfflat": "rbench-pgvector",
+    "qdrant-hnsw": "rbench-qdrant",
+    "opensearch-hnsw": "rbench-opensearch",
+}
+
+
+def buckets_for(ids: list[str]) -> NDArray[np.int64]:
+    return np.array([datasets.bucket(i) for i in ids], dtype=np.int64)
+
+
+def cached_truth(
+    key: str,
+    corpus: NDArray[np.float32],
+    queries: NDArray[np.float32],
+    k: int,
+    mask: NDArray[np.bool_] | None = None,
+) -> NDArray[np.int64]:
+    path = datasets.DATA_DIR / "truth" / f"{key}.npy"
+    if path.exists():
+        return np.load(path)  # type: ignore[no-any-return]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    result = exact_topk(corpus, queries, k, mask)
+    np.save(path, result)
+    return result
+
+
+def _write(name: str, payload: dict[str, Any]) -> Path:
+    RESULTS.mkdir(exist_ok=True)
+    path = RESULTS / f"{name}.json"
+    path.write_text(json.dumps(payload, indent=2, default=float) + "\n")
+    return path
+
+
+def latency_floor(engine: Engine, n: int = 500) -> float:
+    lat = []
+    for _ in range(n):
+        t0 = time.perf_counter()
+        engine.ping()
+        lat.append((time.perf_counter() - t0) * 1000)
+    return percentile(lat, 50)
+
+
+def _at(vector: NDArray[np.float32], knob: str, value: int) -> Query:
+    if knob == "probes":
+        return Query(vector, k=10, probes=value)
+    return Query(vector, k=10, ef=value)
+
+
+def ann(name: str, n_queries: int = 1000, builds: int = 3, reps: int = 3) -> Path:
+    corpus = embed.load_corpus(MODEL, ANN_CORPUS)
+    queries = embed.load_queries(MODEL, ANN_QUERIES).vectors[:n_queries]
+    buckets = buckets_for(corpus.ids)
+    truth = cached_truth(f"{ANN_COLLECTION}_{n_queries}", corpus.vectors, queries, 10)
+    engine = engines.make(name, ANN_COLLECTION)
+    out: dict[str, Any] = {"engine": name, "corpus_rows": len(corpus.ids), "queries": n_queries}
+
+    builds_out = []
+    for i in range(builds):
+        stats = engine.build(corpus.vectors, buckets)
+        builds_out.append(asdict(stats))
+        print(f"{name} build {i + 1}/{builds}: load {stats.load_s:.1f}s index {stats.index_s:.1f}s")
+    out["builds"] = builds_out
+    out["build_median_s"] = {
+        "load": median([b["load_s"] for b in builds_out]),
+        "index": median([b["index_s"] for b in builds_out]),
+        "total": median([b["load_s"] + b["index_s"] for b in builds_out]),
+    }
+    out["floor_ms"] = latency_floor(engine)
+
+    knob = "probes" if name.endswith("ivfflat") else "ef"
+    values = PROBE_SWEEP if knob == "probes" else EF_SWEEP
+    sweep: list[Point] = []
+    for v in values:
+        point = run_point(engine, queries, truth, _at(queries[0], knob, v), knob, v, reps)
+        print(f"  {knob}={v}: recall {point.recall:.3f} p50 {point.p50_ms:.2f}ms")
+        sweep.append(point)
+    out["sweep"] = [p.as_dict() for p in sweep]
+    reaching = [p.value for p in sweep if p.recall >= TARGET_RECALL]
+    op = min(reaching) if reaching else values[-1]
+    out["operating_point"] = {knob: op, "target_recall": TARGET_RECALL, "reached": bool(reaching)}
+    base = _at(queries[0], knob, op)
+    out["memory_bytes"] = envinfo.container_mem_bytes(CONTAINER[name])
+    out["sizes"] = engine.sizes()
+
+    filtered = []
+    for sel in SELECTIVITY:
+        mask = buckets < sel
+        ftruth = cached_truth(
+            f"{ANN_COLLECTION}_{n_queries}_lt{sel}", corpus.vectors, queries, 10, mask
+        )
+        for strategy in engine.strategies():
+            q = replace(base, bucket_lt=sel, strategy=strategy)
+            point = run_point(engine, queries, ftruth, q, knob, op, reps)
+            point.extra.update({"selectivity": sel, "strategy": strategy})
+            explain = getattr(engine, "explain", None)
+            if explain is not None:
+                point.extra["plan"] = explain(q)
+            print(f"  filter {sel}% {strategy}: recall {point.recall:.3f} n={point.returned:.1f}")
+            filtered.append(point.as_dict())
+    out["filtered"] = filtered
+
+    conc = []
+    for clients in CLIENTS:
+        result = run_concurrency(name, ANN_COLLECTION, queries[:500], base, clients, reps)
+        print(f"  clients={clients}: {result['qps']:.0f} qps p95 {result['p95_ms']:.2f}ms")
+        conc.append(result)
+    out["concurrency"] = conc
+    out["environment"] = envinfo.collect()
+    engine.drop()
+    engine.close()
+    return _write(f"ann_{name}", out)
+
+
+def _score(
+    ranked: list[list[str]],
+    qids: list[str],
+    qrels: dict[str, dict[str, int]],
+    drop_identical: bool,
+) -> dict[str, float]:
+    ndcg, rec = [], []
+    for qid, docs in zip(qids, ranked, strict=True):
+        if drop_identical:
+            # BEIR's ArguAna convention: the query argument is itself in the corpus.
+            docs = [d for d in docs if d != qid]
+        rels = qrels.get(qid, {})
+        ndcg.append(ndcg_at_k(docs, rels, 10))
+        rec.append(recall_vs_qrels(docs, rels, 100))
+    return {"ndcg@10": float(np.mean(ndcg)), "recall@100": float(np.mean(rec))}
+
+
+def quality(dataset: str, depth: int = 100) -> Path:
+    corpus = embed.load_corpus(MODEL, dataset)
+    qemb = embed.load_queries(MODEL, dataset)
+    docs = list(datasets.iter_corpus(dataset))
+    if [d.id for d in docs] != corpus.ids:
+        raise RuntimeError("embedding order does not match the corpus file")
+    texts = [d.body for d in docs]
+    qtext = datasets.load_queries(dataset, set(qemb.ids))
+    qrels = datasets.load_qrels(dataset)
+    buckets = buckets_for(corpus.ids)
+    drop_identical = dataset == "arguana"
+    fetch = depth + (1 if drop_identical else 0)
+    collection = "q_" + dataset.replace("-", "_")
+
+    runs: dict[str, list[list[int]]] = {}
+    exact = exact_topk(corpus.vectors, qemb.vectors, fetch)
+    runs["vector, exact kNN"] = [list(map(int, row)) for row in exact]
+    timings: dict[str, float] = {}
+    builds: dict[str, Any] = {}
+    for name in QUALITY_ENGINES:
+        engine = engines.make(name, collection)
+        builds[name] = asdict(engine.build(corpus.vectors, buckets, texts))
+        # pgvector returns at most ef_search rows, so ef must cover the fetch depth.
+        ef = max(200, fetch)
+        runs[f"vector, {name}"] = [engine.search(Query(v, k=fetch, ef=ef)) for v in qemb.vectors]
+        fts = getattr(engine, "fts", None)
+        if fts is not None:
+            for ranker, label in FTS_VARIANTS.items():
+                t0 = time.perf_counter()
+                runs[label] = [fts(qtext[q], fetch, ranker) for q in qemb.ids]
+                timings[label] = time.perf_counter() - t0
+        bm25 = getattr(engine, "bm25", None)
+        if bm25 is not None:
+            engine.ensure_rrf_pipeline()  # type: ignore[attr-defined]
+            runs["BM25, OpenSearch"] = [bm25(qtext[q], fetch) for q in qemb.ids]
+            hybrid = engine.hybrid  # type: ignore[attr-defined]
+            pairs = zip(qemb.ids, qemb.vectors, strict=True)
+            native = [hybrid(qtext[q], v, fetch, fetch) for q, v in pairs]
+            runs["hybrid, OpenSearch native RRF"] = native
+        engine.drop()
+        engine.close()
+
+    def fuse(a: str, b: str) -> list[list[int]]:
+        return [
+            [int(x) for x in rrf([[str(i) for i in ra], [str(i) for i in rb]], k=60)][:fetch]
+            for ra, rb in zip(runs[a], runs[b], strict=True)
+        ]
+
+    runs["hybrid, RRF(exact vector, BM25)"] = fuse("vector, exact kNN", "BM25, OpenSearch")
+    runs["hybrid, RRF(pgvector, Postgres ts_rank)"] = fuse(
+        "vector, pgvector-hnsw", FTS_VARIANTS["ts_rank"]
+    )
+    runs["hybrid, RRF(pgvector, Postgres ts_rank_cd)"] = fuse(
+        "vector, pgvector-hnsw", FTS_VARIANTS["ts_rank_cd"]
+    )
+    try:
+        base = embed.load_corpus("bge-base", dataset)
+        base_q = embed.load_queries("bge-base", dataset)
+        runs["vector, exact kNN (bge-base)"] = [
+            list(map(int, row)) for row in exact_topk(base.vectors, base_q.vectors, fetch)
+        ]
+        runs["hybrid, RRF(exact bge-base, BM25)"] = fuse(
+            "vector, exact kNN (bge-base)", "BM25, OpenSearch"
+        )
+    except FileNotFoundError:
+        pass
+
+    scores = {
+        label: _score([[corpus.ids[i] for i in r] for r in ranked], qemb.ids, qrels, drop_identical)
+        for label, ranked in runs.items()
+    }
+    for label, s in scores.items():
+        print(f"{dataset:18} {label:45} nDCG@10 {s['ndcg@10']:.4f} R@100 {s['recall@100']:.4f}")
+    return _write(
+        f"quality_{dataset}",
+        {
+            "dataset": dataset,
+            "info": asdict(datasets.DATASETS[dataset]),
+            "docs": len(corpus.ids),
+            "queries": len(qemb.ids),
+            "scores": scores,
+            "seconds": timings,
+            "builds": builds,
+        },
+    )
+
+
+def embedding_cost() -> Path:
+    rows = []
+    for model in embed.MODELS:
+        for dataset in datasets.DATASETS:
+            meta = embed.emb_dir(model, dataset) / "corpus.meta.json"
+            if meta.exists():
+                rows.append({"model_key": model, "dataset": dataset} | json.loads(meta.read_text()))
+    return _write("embedding", {"runs": rows})

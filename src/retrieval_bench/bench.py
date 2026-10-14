@@ -1,0 +1,152 @@
+"""Timing and recall measurement, engine-agnostic.
+
+Latency is client-observed wall time per query (Python client, network to a local
+container, server work, response decoding), measured sequentially from one client.
+Each operating point runs `reps` full passes after a warm-up; the reported p50, p95
+and QPS are the medians across passes, and recall comes from the first pass.
+"""
+
+from __future__ import annotations
+
+import multiprocessing as mp
+import time
+from dataclasses import asdict, dataclass, field, replace
+from typing import Any
+
+import numpy as np
+from numpy.typing import NDArray
+
+from . import engines
+from .engines.base import Engine, Query
+from .metrics import median, percentile, recall_at_k
+
+
+@dataclass
+class Point:
+    engine: str
+    knob: str
+    value: int
+    recall: float
+    p50_ms: float
+    p95_ms: float
+    qps: float
+    returned: float  # mean results returned per query; < k means the filter starved it
+    extra: dict[str, Any] = field(default_factory=dict)
+
+    def as_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def recall_vs_truth(results: list[list[int]], truth: NDArray[np.int64], k: int) -> float:
+    scores = []
+    for got, want in zip(results, truth, strict=True):
+        want_ids = [str(int(w)) for w in want[:k] if w >= 0]
+        if not want_ids:
+            continue
+        scores.append(recall_at_k([str(g) for g in got], want_ids, len(want_ids)))
+    return float(np.mean(scores)) if scores else float("nan")
+
+
+def run_point(
+    engine: Engine,
+    queries: NDArray[np.float32],
+    truth: NDArray[np.int64],
+    template: Query,
+    knob: str,
+    value: int,
+    reps: int = 3,
+    warmup: int = 50,
+) -> Point:
+    for v in queries[:warmup]:
+        engine.search(replace(template, vector=v))
+    p50s, p95s, qpss = [], [], []
+    first: list[list[int]] = []
+    for rep in range(reps):
+        lat: list[float] = []
+        results: list[list[int]] = []
+        start = time.perf_counter()
+        for v in queries:
+            t0 = time.perf_counter()
+            results.append(engine.search(replace(template, vector=v)))
+            lat.append((time.perf_counter() - t0) * 1000)
+        total = time.perf_counter() - start
+        p50s.append(percentile(lat, 50))
+        p95s.append(percentile(lat, 95))
+        qpss.append(len(queries) / total)
+        if rep == 0:
+            first = results
+    return Point(
+        engine=engine.name,
+        knob=knob,
+        value=value,
+        recall=recall_vs_truth(first, truth, template.k),
+        p50_ms=median(p50s),
+        p95_ms=median(p95s),
+        qps=median(qpss),
+        returned=float(np.mean([len(r) for r in first])),
+        extra={"reps": {"p50": p50s, "p95": p95s, "qps": qpss}},
+    )
+
+
+def _worker(
+    name: str,
+    collection: str,
+    queries: NDArray[np.float32],
+    template: Query,
+    barrier: Any,
+    out: Any,
+) -> None:
+    engine = engines.make(name, collection)
+    for v in queries[:20]:
+        engine.search(replace(template, vector=v))
+    barrier.wait()
+    times: list[tuple[float, float]] = []
+    for v in queries:
+        t0 = time.perf_counter()
+        engine.search(replace(template, vector=v))
+        times.append((t0, time.perf_counter()))
+    engine.close()
+    out.put(times)
+
+
+def run_concurrency(
+    name: str,
+    collection: str,
+    queries: NDArray[np.float32],
+    template: Query,
+    clients: int,
+    reps: int = 3,
+) -> dict[str, Any]:
+    """`clients` processes, each with its own connection, run the query set in a
+    rotated order; QPS is total queries over the span from first start to last end.
+    Processes rather than threads so the Python client never shares one interpreter."""
+    ctx = mp.get_context("spawn")
+    qps_runs, p50_runs, p95_runs = [], [], []
+    for _ in range(reps):
+        barrier, out = ctx.Barrier(clients), ctx.Queue()
+        procs = [
+            ctx.Process(
+                target=_worker,
+                args=(name, collection, np.roll(queries, -i * 97, axis=0), template, barrier, out),
+            )
+            for i in range(clients)
+        ]
+        for p in procs:
+            p.start()
+        spans = [out.get() for _ in procs]
+        for p in procs:
+            p.join()
+        flat = [t for s in spans for t in s]
+        wall = max(e for _, e in flat) - min(s for s, _ in flat)
+        lat = [(e - s) * 1000 for s, e in flat]
+        qps_runs.append(len(flat) / wall)
+        p50_runs.append(percentile(lat, 50))
+        p95_runs.append(percentile(lat, 95))
+    return {
+        "engine": name,
+        "clients": clients,
+        "qps": median(qps_runs),
+        "p50_ms": median(p50_runs),
+        "p95_ms": median(p95_runs),
+        "reps": {"qps": qps_runs, "p50": p50_runs, "p95": p95_runs},
+    }
