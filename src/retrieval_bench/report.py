@@ -147,22 +147,27 @@ QUALITY_ROWS = (
 
 
 def chart_quality(quality: list[dict[str, Any]]) -> None:
-    fig, ax = plt.subplots(figsize=(12, 4.8))
-    width = 0.8 / len(QUALITY_ROWS)
+    fig, ax = plt.subplots(figsize=(12, 5.6))
     cmap = plt.get_cmap("tab10")
-    for j, row in enumerate(QUALITY_ROWS):
-        xs, ys = [], []
-        for i, q in enumerate(quality):
-            if row in q["scores"]:
-                xs.append(i + j * width)
-                ys.append(q["scores"][row]["ndcg@10"])
-        ax.bar(xs, ys, width, label=row, color=cmap(j))
-    ax.set_xticks(
-        [i + 0.4 - width / 2 for i in range(len(quality))], [q["dataset"] for q in quality]
-    )
+    colour = {row: cmap(j) for j, row in enumerate(QUALITY_ROWS)}
+    width, centres, seen = 0.09, [], set()
+    for i, q in enumerate(quality):
+        rows = [r for r in QUALITY_ROWS if r in q["scores"]]
+        left = i - width * (len(rows) - 1) / 2
+        centres.append(i)
+        for j, row in enumerate(rows):
+            ax.bar(
+                left + j * width,
+                q["scores"][row]["ndcg@10"],
+                width,
+                color=colour[row],
+                label=row if row not in seen else None,
+            )
+            seen.add(row)
+    ax.set_xticks(centres, [q["dataset"] for q in quality])
     ax.set_ylabel("nDCG@10")
-    ax.legend(fontsize=7, ncol=2)
     ax.grid(axis="y", alpha=0.3)
+    ax.legend(fontsize=7, ncol=3, loc="upper center", bbox_to_anchor=(0.5, -0.08))
     ax.set_title("Retrieval quality per dataset (bge-small unless marked)")
     _save(fig, "quality.png")
 
