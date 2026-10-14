@@ -19,7 +19,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("engine", choices=experiments.CONTAINER)
     p.add_argument("--queries", type=int, default=1000)
     p.add_argument("--builds", type=int, default=3)
-    p.add_argument("--reps", type=int, default=3)
+    p.add_argument("--reps", type=int, default=5)
+    p.add_argument("--untimed", action="store_true", help="recall and sizes only (on battery)")
     p = sub.add_parser("churn", help="insert 10% of rows while querying (after ann)")
     p.add_argument("engine", choices=experiments.CONTAINER)
     p = sub.add_parser("quality", help="nDCG@10 and recall@100: BM25, vector, hybrid")
@@ -37,7 +38,8 @@ def main(argv: list[str] | None = None) -> None:
             print(name, embed.embed_dataset(args.model, name))
         experiments.embedding_cost()
     elif args.cmd == "ann":
-        print(experiments.ann(args.engine, args.queries, args.builds, args.reps))
+        timed = not args.untimed
+        print(experiments.ann(args.engine, args.queries, args.builds, args.reps, timed))
     elif args.cmd == "churn":
         print(experiments.churn(args.engine))
     elif args.cmd == "quality":

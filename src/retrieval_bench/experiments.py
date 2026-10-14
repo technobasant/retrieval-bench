@@ -123,7 +123,14 @@ def ann_data(n_queries: int) -> tuple[list[str], NDArray[np.float32], NDArray[np
     return ids, np.ascontiguousarray(corpus.vectors[keep]), queries
 
 
-def ann(name: str, n_queries: int = 1000, builds: int = 3, reps: int = 5) -> Path:
+def ann(
+    name: str, n_queries: int = 1000, builds: int = 3, reps: int = 5, timed: bool = True
+) -> Path:
+    """Build, sweep, filter and load-test one engine. `timed=False` is for a machine that
+    cannot give trustworthy timings (on battery): one build, one pass, no concurrency;
+    recall, rows returned and sizes are still exact, timings are recorded but not used."""
+    if not timed:
+        builds, reps = 1, 1
     ids, vectors, queries = ann_data(n_queries)
     buckets = buckets_for(ids)
     truth = cached_truth(f"{TRUTH_KEY}_{n_queries}", vectors, queries, 10)
@@ -131,7 +138,7 @@ def ann(name: str, n_queries: int = 1000, builds: int = 3, reps: int = 5) -> Pat
     # them is checked at every sweep point (too few for latency).
     topics = embed.load_queries(MODEL, ANN_CORPUS).vectors
     topic_truth = cached_truth(f"{TRUTH_KEY}_topics", vectors, topics, 10)
-    power_at_start = envinfo.require_ac()
+    power_at_start = envinfo.require_ac() if timed else envinfo.power()
     engine = engines.make(name, ANN_COLLECTION)
     removed = len(embed.load_corpus(MODEL, ANN_CORPUS).ids) - len(ids)
     out: dict[str, Any] = {
@@ -139,6 +146,7 @@ def ann(name: str, n_queries: int = 1000, builds: int = 3, reps: int = 5) -> Pat
         "corpus_rows": len(ids),
         "near_duplicates_removed": removed,
         "queries": n_queries,
+        "timed": timed,
     }
 
     builds_out = []
@@ -157,7 +165,7 @@ def ann(name: str, n_queries: int = 1000, builds: int = 3, reps: int = 5) -> Pat
     knob = "probes" if name.endswith("ivfflat") else "ef"
     values = PROBE_SWEEP if knob == "probes" else EF_SWEEP
     cases = [(_at(queries[0], knob, v), truth, knob, v) for v in values]
-    sweep: list[Point] = run_points(engine, queries, cases, reps)
+    sweep: list[Point] = run_points(engine, queries, cases, reps, None if timed else 0)
     for v, point in zip(values, sweep, strict=True):
         got = [engine.search(_at(t, knob, v)) for t in topics]
         point.extra["recall_touche_topics"] = recall_vs_truth(got, topic_truth, 10)
@@ -178,7 +186,8 @@ def ann(name: str, n_queries: int = 1000, builds: int = 3, reps: int = 5) -> Pat
             fcases.append((replace(base, bucket_lt=sel, strategy=strategy), ftruth, knob, op))
     filtered = []
     explain = getattr(engine, "explain", None)
-    for (q, _, _, _), point in zip(fcases, run_points(engine, queries, fcases, reps), strict=True):
+    fpoints = run_points(engine, queries, fcases, reps, None if timed else 0)
+    for (q, _, _, _), point in zip(fcases, fpoints, strict=True):
         point.extra.update({"selectivity": q.bucket_lt, "strategy": q.strategy})
         if explain is not None:
             point.extra["plan"] = explain(q)
@@ -190,13 +199,13 @@ def ann(name: str, n_queries: int = 1000, builds: int = 3, reps: int = 5) -> Pat
     out["filtered"] = filtered
 
     conc = []
-    for clients in CLIENTS:
+    for clients in CLIENTS if timed else ():
         result = run_concurrency(name, ANN_COLLECTION, queries, base, clients, reps=3)
         print(f"  clients={clients}: {result['qps']:.0f} qps p95 {result['p95_ms']:.2f}ms")
         conc.append(result)
     out["concurrency"] = conc
     out["environment"] = envinfo.collect()
-    if out["environment"]["power"] != power_at_start:
+    if timed and out["environment"]["power"] != power_at_start:
         raise SystemExit(f"power changed during the run: {power_at_start} -> now; rerun")
     engine.drop()
     engine.close()

@@ -67,6 +67,40 @@ def chart_recall_latency(ann: dict[str, dict[str, Any]]) -> None:
     _save(fig, "recall_latency.png")
 
 
+def chart_recall_curve(ann: dict[str, dict[str, Any]]) -> None:
+    """Recall against the search knob; needs no timing, so it holds for untimed runs."""
+    fig, ax = plt.subplots(figsize=(8, 4.6))
+    for name, run in ann.items():
+        sweep = run["sweep"]
+        xs = [p["value"] for p in sweep]
+        ax.plot(
+            xs,
+            [p["recall"] for p in sweep],
+            marker="o",
+            color=COLOURS[name],
+            label=f"{name} ({sweep[0]['knob']}), ArguAna queries",
+        )
+        topics = [p["extra"].get("recall_touche_topics") for p in sweep]
+        if all(t is not None for t in topics):
+            ax.plot(
+                xs,
+                topics,
+                marker="x",
+                linestyle="--",
+                color=COLOURS[name],
+                alpha=0.6,
+                label=f"{name}, Touché topics",
+            )
+    ax.set_xscale("log", base=2)
+    ax.set_xlabel("ef_search (HNSW) or probes (IVFFlat)")
+    ax.set_ylabel("recall@10 vs exact kNN")
+    ax.axhline(0.95, color="grey", linewidth=0.8, linestyle=":")
+    ax.grid(alpha=0.3)
+    ax.legend(fontsize=7)
+    ax.set_title("Recall by search breadth, 381,559 x 384-d")
+    _save(fig, "recall_curve.png")
+
+
 def chart_concurrency(ann: dict[str, dict[str, Any]]) -> None:
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.4))
     for name, run in ann.items():
@@ -253,10 +287,13 @@ def render() -> None:
     order = ("scifact", "arguana", "webis-touche2020")
     found = {q["dataset"]: q for q in _load("quality")}
     quality = [found[d] for d in order if d in found]
+    timed = {k: v for k, v in ann.items() if v.get("timed", True)}
     if ann:
-        chart_recall_latency(ann)
-        chart_concurrency(ann)
+        chart_recall_curve(ann)
         chart_filtered(ann)
+    if timed:
+        chart_recall_latency(timed)
+        chart_concurrency(timed)
     if quality:
         chart_quality(quality)
     (RESULTS / "tables.md").write_text(tables(ann, quality))
