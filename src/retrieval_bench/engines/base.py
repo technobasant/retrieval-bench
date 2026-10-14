@@ -61,6 +61,14 @@ class Engine(Protocol):
         """The cheapest round trip the client can make: the latency floor."""
         ...
 
+    def insert(self, start: int, vectors: NDArray[np.float32], buckets: NDArray[np.int64]) -> None:
+        """Add rows start..start+len-1 to a built collection, through the normal write path."""
+        ...
+
+    def settle(self) -> None:
+        """Make every acknowledged write searchable and let background indexing finish."""
+        ...
+
     def drop(self) -> None:
         """Delete the collection so the next engine starts with free memory."""
         ...

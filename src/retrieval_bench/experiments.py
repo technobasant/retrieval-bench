@@ -30,6 +30,7 @@ SELECTIVITY = (50, 10, 1)
 EF_SWEEP = (10, 20, 40, 80, 160, 320, 640)
 PROBE_SWEEP = (1, 2, 4, 8, 16, 32, 64)
 TARGET_RECALL = 0.95
+CHURN_COLLECTION, CHURN_BATCH = "churn", 500
 CLIENTS = (1, 2, 4, 8, 16)
 QUALITY_ENGINES = ("pgvector-hnsw", "qdrant-hnsw", "opensearch-hnsw")
 # All three rankers run on SciFact; the others use the best one, because a long ArguAna
@@ -169,6 +170,88 @@ def _fts_parallel(table: str, texts: list[str], k: int, ranker: str) -> list[lis
 
     with ThreadPoolExecutor(FTS_WORKERS) as pool:
         return list(pool.map(one, texts))
+
+
+def _inserter(name: str, start: int, vectors: NDArray[np.float32], buckets: Any, out: Any) -> None:
+    engine = engines.make(name, CHURN_COLLECTION)
+    t0 = time.perf_counter()
+    for i in range(0, len(vectors), CHURN_BATCH):
+        engine.insert(start + i, vectors[i : i + CHURN_BATCH], buckets[i : i + CHURN_BATCH])
+    out.put((t0, time.perf_counter()))
+    engine.close()
+
+
+def churn(name: str, n_queries: int = 1000, held_out: float = 0.1) -> Path:
+    """Build on 90% of the corpus, insert the last 10% from another process while one
+    client queries at the operating point; then check recall over the full corpus."""
+    import multiprocessing as mp
+
+    corpus = embed.load_corpus(MODEL, ANN_CORPUS)
+    queries = embed.load_queries(MODEL, ANN_QUERIES).vectors[:n_queries]
+    buckets = buckets_for(corpus.ids)
+    n = len(corpus.ids)
+    n0 = int(n * (1 - held_out))
+    truth_full = cached_truth(f"{ANN_COLLECTION}_{n_queries}", corpus.vectors, queries, 10)
+    truth_base = cached_truth(
+        f"{ANN_COLLECTION}_{n_queries}_first{n0}", corpus.vectors[:n0], queries, 10
+    )
+    op = json.loads((RESULTS / f"ann_{name}.json").read_text())["operating_point"]
+    knob = "probes" if "probes" in op else "ef"
+    q = _at(queries[0], knob, op[knob])
+
+    engine = engines.make(name, CHURN_COLLECTION)
+    build = engine.build(corpus.vectors[:n0], buckets[:n0])
+    live = getattr(engine, "live", None)
+    if live is not None:
+        live()
+    before = run_point(engine, queries, truth_base, q, knob, op[knob], reps=1)
+
+    ctx = mp.get_context("spawn")
+    out = ctx.Queue()
+    proc = ctx.Process(target=_inserter, args=(name, n0, corpus.vectors[n0:], buckets[n0:], out))
+    proc.start()
+    lat: list[float] = []
+    i = 0
+    while proc.is_alive():
+        t0 = time.perf_counter()
+        engine.search(replace(q, vector=queries[i % len(queries)]))
+        lat.append((time.perf_counter() - t0) * 1000)
+        i += 1
+    start, end = out.get()
+    proc.join()
+    after = run_point(engine, queries, truth_full, q, knob, op[knob], reps=1, warmup=0)
+    t0 = time.perf_counter()
+    engine.settle()
+    settle_s = time.perf_counter() - t0
+    settled = run_point(engine, queries, truth_full, q, knob, op[knob], reps=1, warmup=0)
+    engine.drop()
+    engine.close()
+    inserted = n - n0
+    result = {
+        "engine": name,
+        "initial_rows": n0,
+        "inserted_rows": inserted,
+        "batch": CHURN_BATCH,
+        "operating_point": op,
+        "build": asdict(build),
+        "insert_seconds": end - start,
+        "insert_rows_per_s": inserted / (end - start),
+        "before": {"p50_ms": before.p50_ms, "p95_ms": before.p95_ms, "recall": before.recall},
+        "during": {
+            "queries": len(lat),
+            "p50_ms": percentile(lat, 50) if lat else None,
+            "p95_ms": percentile(lat, 95) if lat else None,
+        },
+        "after_last_ack": {"recall": after.recall, "p50_ms": after.p50_ms, "p95_ms": after.p95_ms},
+        "settle_seconds": settle_s,
+        "after_settle": {
+            "recall": settled.recall,
+            "p50_ms": settled.p50_ms,
+            "p95_ms": settled.p95_ms,
+        },
+    }
+    print(json.dumps({k: v for k, v in result.items() if k != "build"}, indent=1, default=float))
+    return _write(f"churn_{name}", result)
 
 
 def _score(

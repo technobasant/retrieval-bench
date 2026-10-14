@@ -20,6 +20,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--queries", type=int, default=1000)
     p.add_argument("--builds", type=int, default=3)
     p.add_argument("--reps", type=int, default=3)
+    p = sub.add_parser("churn", help="insert 10% of rows while querying (after ann)")
+    p.add_argument("engine", choices=experiments.CONTAINER)
     p = sub.add_parser("quality", help="nDCG@10 and recall@100: BM25, vector, hybrid")
     p.add_argument("dataset", choices=sorted(datasets.DATASETS))
     sub.add_parser("report", help="charts and tables from results/*.json")
@@ -36,6 +38,8 @@ def main(argv: list[str] | None = None) -> None:
         experiments.embedding_cost()
     elif args.cmd == "ann":
         print(experiments.ann(args.engine, args.queries, args.builds, args.reps))
+    elif args.cmd == "churn":
+        print(experiments.churn(args.engine))
     elif args.cmd == "quality":
         print(experiments.quality(args.dataset))
     elif args.cmd == "report":

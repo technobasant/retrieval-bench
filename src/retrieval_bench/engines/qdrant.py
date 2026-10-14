@@ -91,6 +91,22 @@ class Qdrant:
         path = f"/qdrant/storage/collections/{self.collection}"
         return {"disk_bytes": du_bytes("rbench-qdrant", path)}
 
+    def insert(self, start: int, vectors: NDArray[np.float32], buckets: NDArray[np.int64]) -> None:
+        self.client.upsert(
+            self.collection,
+            points=qm.Batch(
+                ids=list(range(start, start + len(vectors))),
+                vectors=vectors.tolist(),
+                payloads=[{"bucket": int(b)} for b in buckets],
+            ),
+            wait=True,
+        )
+
+    def settle(self) -> None:
+        # New points land in an appendable segment searched by brute force until the
+        # optimiser indexes it; wait for that.
+        self._wait_green(time.perf_counter())
+
     def drop(self) -> None:
         self.client.delete_collection(self.collection)
 

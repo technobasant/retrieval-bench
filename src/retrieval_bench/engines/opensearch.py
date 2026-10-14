@@ -136,6 +136,22 @@ class OpenSearchEngine:
             "graph_memory_bytes": int(graph_kb * 1024),
         }
 
+    def insert(self, start: int, vectors: NDArray[np.float32], buckets: NDArray[np.int64]) -> None:
+        actions = (
+            {"_index": self.index, "_id": str(start + i), "vec": v.tolist(), "bucket": int(b)}
+            for i, (v, b) in enumerate(zip(vectors, buckets, strict=True))
+        )
+        helpers.bulk(self.client, actions, chunk_size=500, request_timeout=600)
+
+    def live(self) -> None:
+        """Production refresh: new documents become searchable within a second."""
+        self.client.indices.put_settings(
+            index=self.index, body={"index": {"refresh_interval": "1s"}}
+        )
+
+    def settle(self) -> None:
+        self.client.indices.refresh(index=self.index)
+
     def drop(self) -> None:
         self.client.indices.delete(index=self.index, ignore_unavailable=True)
 

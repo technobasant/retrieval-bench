@@ -160,6 +160,20 @@ class PgVector:
         }[ranker]
         return [r[0] for r in self.conn.execute(sql, (text, k))]
 
+    def insert(self, start: int, vectors: NDArray[np.float32], buckets: NDArray[np.int64]) -> None:
+        # Inserts go through the HNSW/IVFFlat index synchronously; nothing to settle.
+        with self.conn.cursor() as cur:
+            cur.executemany(
+                f"INSERT INTO {self.table} (id, bucket, embedding) VALUES (%s, %s, %s)",
+                [
+                    (start + i, int(b), v)
+                    for i, (v, b) in enumerate(zip(vectors, buckets, strict=True))
+                ],
+            )
+
+    def settle(self) -> None:
+        return None
+
     def drop(self) -> None:
         self.conn.execute(f"DROP TABLE IF EXISTS {self.table}")
 
