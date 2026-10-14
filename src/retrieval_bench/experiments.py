@@ -270,8 +270,10 @@ def churn(name: str, n_queries: int = 1000, held_out: float = 0.1) -> Path:
         engine.search(replace(q, vector=queries[i % len(queries)]))
         lat.append((time.perf_counter() - t0) * 1000)
         i += 1
-    start, end = out.get()
     proc.join()
+    if proc.exitcode != 0 or out.empty():
+        raise RuntimeError(f"inserter process failed with exit code {proc.exitcode}")
+    start, end = out.get()
     after = run_point(engine, queries, truth_full, q, knob, op[knob], reps=1, warmup=0)
     t0 = time.perf_counter()
     engine.settle()

@@ -52,7 +52,7 @@ python_version = "3.12"
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["pgvector.*", "opensearchpy.*", "sentence_transformers.*", "matplotlib.*"]
+module = ["pgvector.*", "opensearchpy.*", "sentence_transformers.*", "torch.*", "matplotlib.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
