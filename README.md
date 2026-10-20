@@ -81,7 +81,7 @@ make quality                   # nDCG@10 / recall@100, all three datasets
 make ann churn                 # timed runs, one engine at a time; waits for AC power
 make report                    # charts and results/tables.md
 make check                     # ruff, mypy --strict, pytest
-make smoke                     # the CI run: synthetic data through every adapter
+make smoke                     # the CI run: generated data through every adapter
 ```
 
 ## Decisions the numbers support

@@ -14,5 +14,5 @@ First release.
   10% and 1% selectivity with each engine's strategies, a concurrency sweep, updates
   while querying, and nDCG@10 / recall@100 for BM25, Postgres full-text, vector and
   hybrid retrieval. See MEASUREMENTS.md.
-* Tooling: `rbench` CLI, pytest, ruff, mypy strict, CI with a synthetic smoke run against
-  all three engines.
+* Tooling: `rbench` CLI, pytest, ruff, mypy strict, CI with a smoke run on generated data
+  against all three engines.
