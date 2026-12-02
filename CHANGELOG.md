@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+* `rbench embed` no longer shrinks the committed `results/embedding.json`. The file was
+  rebuilt from the local `data/` cache, which a fresh checkout does not have, so a subset run
+  (`--dataset scifact`) rewrote it to the passes found there. It now updates only the
+  (model, dataset) rows the run covered and keeps the rest, and every results file is
+  written to a temporary file and renamed into place, so an interrupt cannot truncate it.
+
 ## 0.1.0 — 2026-10-14
 
 First release.

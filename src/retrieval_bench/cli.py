@@ -34,9 +34,12 @@ def main(argv: list[str] | None = None) -> None:
         for name in datasets.DATASETS:
             print(name, datasets.download(name))
     elif args.cmd == "embed":
+        ran = []
         for name in args.dataset or list(datasets.DATASETS):
             print(name, embed.embed_dataset(args.model, name))
-        experiments.embedding_cost()
+            ran.append((args.model, name))
+        # Only the passes this run covered: rows for other models and datasets stay as committed.
+        experiments.embedding_cost(ran)
     elif args.cmd == "ann":
         timed = not args.untimed
         print(experiments.ann(args.engine, args.queries, args.builds, args.reps, timed))

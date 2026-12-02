@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
+from collections.abc import Collection
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, replace
+from itertools import product
 from pathlib import Path
 from typing import Any
 
@@ -73,9 +76,19 @@ def cached_truth(
 
 
 def _write(name: str, payload: dict[str, Any]) -> Path:
+    """Serialise first, write beside the target, then rename over it.
+
+    A failure or an interrupt part-way never leaves a truncated results file behind.
+    """
     RESULTS.mkdir(exist_ok=True)
     path = RESULTS / f"{name}.json"
-    path.write_text(json.dumps(payload, indent=2, default=float) + "\n")
+    text = json.dumps(payload, indent=2, default=float) + "\n"
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        tmp.write_text(text)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
     return path
 
 
@@ -418,11 +431,34 @@ def quality(dataset: str, depth: int = 100) -> Path:
     )
 
 
-def embedding_cost() -> Path:
-    rows = []
-    for model in embed.MODELS:
-        for dataset in datasets.DATASETS:
-            meta = embed.emb_dir(model, dataset) / "corpus.meta.json"
-            if meta.exists():
-                rows.append({"model_key": model, "dataset": dataset} | json.loads(meta.read_text()))
+def embedding_cost(only: Collection[tuple[str, str]] | None = None) -> Path:
+    """Record the corpus embedding passes in results/embedding.json.
+
+    The file is the committed table behind MEASUREMENTS.md section 7, but the cache it is
+    built from (data/) is not committed. So a subset or interrupted `rbench embed` on a
+    fresh checkout sees only some passes; it must update those rows and keep the others.
+    Rows are keyed by (model_key, dataset). `only` limits the refresh to the passes this
+    invocation ran; None refreshes every pass found in the cache.
+    """
+    path = RESULTS / "embedding.json"
+    # An unreadable existing file raises here, before anything is written.
+    kept = json.loads(path.read_text())["runs"] if path.exists() else []
+    merged = {(r["model_key"], r["dataset"]): r for r in kept}
+    for model, dataset in only if only is not None else product(embed.MODELS, datasets.DATASETS):
+        meta = embed.emb_dir(model, dataset) / "corpus.meta.json"
+        if meta.exists():
+            merged[(model, dataset)] = {"model_key": model, "dataset": dataset} | json.loads(
+                meta.read_text()
+            )
+
+    models, names = list(embed.MODELS), list(datasets.DATASETS)
+
+    def position(key: tuple[str, str]) -> tuple[int, int]:
+        # Known models and datasets in their declared order; anything else after them.
+        return (
+            models.index(key[0]) if key[0] in models else len(models),
+            names.index(key[1]) if key[1] in names else len(names),
+        )
+
+    rows = [merged[k] for k in sorted(merged, key=position)]
     return _write("embedding", {"runs": rows})
